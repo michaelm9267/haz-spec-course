@@ -2,7 +2,7 @@
 
 Usage (from the repo root, in an environment with pdfplumber installed):
   pip install pdfplumber
-  python scripts/parse_afman_a4.py "path/to/Attachment 4 Excerpt, AFMAN 24-604 2025.pdf"
+  python scripts/parse_afman_a4.py "src/data-file/AFMAN 24-604 2025.pdf" --pages 108 272
 
 Writes:
   src/data-file/item-table.json            Table A4.1 (one row per packing group)
@@ -13,9 +13,9 @@ The table layout is read from word positions and the table's cell rectangles, so
 rows that wrap over several lines and multi-packing-group entries stay together.
 """
 
+import argparse
 import json
 import re
-import sys
 from pathlib import Path
 
 import pdfplumber
@@ -284,10 +284,32 @@ def parse_a43(pdf):
 
 
 def main():
-    pdf = pdfplumber.open(sys.argv[1])
-    items = parse_a41(pdf)
-    provisions = parse_a42(pdf)
-    substances = parse_a43(pdf)
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("pdf", type=Path)
+    cli.add_argument(
+        "--pages", type=int, nargs=2, metavar=("FIRST", "LAST"),
+        help="inclusive, one-based PDF page range containing Tables A4.1–A4.3",
+    )
+    args = cli.parse_args()
+    pages = None
+    if args.pages:
+        first, last = args.pages
+        if not 1 <= first <= last:
+            cli.error("--pages requires a positive first page and a last page at or after it")
+        pages = list(range(first, last + 1))
+
+    with pdfplumber.open(args.pdf, pages=pages) as pdf:
+        if pages and len(pdf.pages) != len(pages):
+            cli.error("--pages extends beyond the end of the PDF")
+        tables = []
+        for parse in (parse_a41, parse_a42, parse_a43):
+            tables.append(parse(pdf))
+            for page in pdf.pages:
+                page.close()
+    items, provisions, substances = tables
+    if not all(tables):
+        cli.error("expected entries in all three Attachment 4 tables; check the PDF and page range")
+
     (OUT / "item-table.json").write_text(json.dumps({"HazData": items}, indent=1, ensure_ascii=False) + "\n")
     (OUT / "special-provisions.json").write_text(json.dumps({"P": provisions}, indent=1, ensure_ascii=False) + "\n")
     (OUT / "hazardous_substances.json").write_text(json.dumps(substances, indent=1, ensure_ascii=False) + "\n")

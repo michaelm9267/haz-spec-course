@@ -339,16 +339,17 @@ describe("DAF Form 7507 identification and quantity columns", () => {
 });
 
 describe("DAF Form 7507 RQ and LTD QTY placement", () => {
-  test("RQ goes under the UN number and LTD QTY in the authorization column", () => {
+  test("RQ precedes the UN number and limited quantities cite A19.3", () => {
     const DafForm7507 = require("./components/DafForm7507").default;
     const item = { un: "UN1993", name: "Flammable liquid, n.o.s.", hazardClass: "3", pg: "III", provisionCodes: [], raw: {} };
     const line = { ...newLine(item, "afman"), rq: true, limitedQuantity: true, authorization: "SP A3", quantity: "1" };
     const decl = { ...blankDeclaration("afman"), mode: "airPax" };
     const { container } = render(<DafForm7507 decl={decl} lines={[{ line, item }]} />);
     const cells = container.querySelectorAll(".f7507-item td");
-    expect(cells[0].textContent).toBe("UN1993RQ");
+    expect(cells[0].textContent).toBe("RQUN1993");
     expect(cells[0].querySelector("div").textContent).toBe("RQ");
     expect(cells[1].textContent).not.toMatch(/RQ|Limited Quantity/);
+    expect(cells[5].textContent).toBe("A19.3");
     expect(cells[6].textContent).toBe("SP A3LTD QTY");
   });
 });
@@ -397,15 +398,21 @@ describe("49 CFR shipping paper in the DAF Form 7507 layout", () => {
     expect(text).toMatch(/TCN:\s*FB2029-5321-0001-XXX/);
     expect(text).not.toMatch(/CARRIER:/);
     expect(text).toMatch(/HANDED TO THE CARRIER/);
-    // § 172.602: printed whether or not "Print ERG guides" is ticked
-    expect(text).toMatch(/UN1090: ERG2024 Guide 127/);
+    // printed only when "Print ERG guides" is ticked
+    expect(text).not.toMatch(/UN1090: ERG2024 Guide 127/);
     expect(screen.getByText("1-800-851-8061 (Defense Logistics Agency (DoD))")).toBeInTheDocument();
     expect(text).toContain(CERTIFICATIONS.cfr);
     expect(text).not.toContain(CERTIFICATIONS.cfrAir);
     expect(text).toMatch(/49 CFR PART 172, SUBPART C/);
     expect(text).not.toMatch(/DAF FORM 7507/);
     expect(text).not.toMatch(/SHIPPER'S CHECKLIST/);
-    expect(text).not.toMatch(/DSN/);
+    // same shipper block as the DAF form
+    expect(text).toMatch(/DSN:/);
+  });
+
+  test("ERG guides print when asked for", () => {
+    const { container } = paper({ mode: "highway", ergOnForm: true });
+    expect(container.textContent).toMatch(/UN1090: ERG2024 Guide 127/);
   });
 
   test("air: aircraft choices, air waybill and the air certification statement", () => {

@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import LithiumCalculator from "./LithiumCalculator";
+import CellCalculator from "./CellCounter";
 import { useRegulation } from "../regulations/RegulationContext";
 import { CYLINDERS, GAS_DATA, PRESSURE_UNITS, VOLUME_UNITS, cylinderContents, fToC, gasState } from "../utils/gas";
 import "../Styles/calculators.css";
+import "../Styles/tables.css";
 
 const fmt = (n, digits = 1) =>
   n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -87,7 +90,7 @@ const parseKg = (s) => {
 /** Regulation details for the selected entry, with the computed gas mass compared to any kg limit. */
 const ItemLimits = ({ regKey, item, massKg }) => {
   const rows =
-    regKey === "cfr"
+    regKey !== "afman"
       ? [
           ["Passenger aircraft/rail", item.raw.qtyPassenger],
           ["Cargo aircraft only", item.raw.qtyCargo],
@@ -369,11 +372,49 @@ const CylinderCalculator = () => {
   );
 };
 
-const Calculators = () => (
-  <div className="calculators">
-    <h1>Calculators</h1>
-    <CylinderCalculator />
-  </div>
-);
+// One tab per calculator; the open one is in the URL (?calc=lithium) so links can go straight to it.
+const CALCULATORS = [
+  { key: "cylinder", label: "Gas cylinder contents", Component: CylinderCalculator },
+  { key: "lithium", label: "Lithium battery content", Component: LithiumCalculator },
+  { key: "cells", label: "Battery cells", Component: CellCalculator },
+];
+
+const Calculators = () => {
+  const [params, setParams] = useSearchParams();
+  const { hash } = useLocation();
+  // ?calc=…, or an old "#lithium" link; a gas picked on an entry page (?un=) opens the cylinder tab
+  const wanted = params.get("calc") || hash.slice(1);
+  const active = CALCULATORS.find((c) => c.key === wanted) || CALCULATORS[0];
+  const open = (key) => {
+    const next = new URLSearchParams(params);
+    if (key === CALCULATORS[0].key) next.delete("calc");
+    else next.set("calc", key);
+    setParams(next, { replace: true });
+  };
+  const { Component } = active;
+  return (
+    <div className="calculators">
+      <h1>Calculators</h1>
+      <div className="tabs calc-tabs" role="tablist" aria-label="Calculators">
+        {CALCULATORS.map((c) => (
+          <button
+            key={c.key}
+            role="tab"
+            id={`calc-tab-${c.key}`}
+            aria-selected={c === active}
+            aria-controls="calc-panel"
+            className={`tab${c === active ? " active" : ""}`}
+            onClick={() => open(c.key)}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="calc-panel" aria-labelledby={`calc-tab-${active.key}`}>
+        <Component />
+      </div>
+    </div>
+  );
+};
 
 export default Calculators;

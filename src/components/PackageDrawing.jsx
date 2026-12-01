@@ -30,6 +30,7 @@ const Callout = ({ n, x, y }) =>
 
 /** Hazard label (diamond image), or a drawn diamond when there's no image. */
 const HazardLabel = ({ code, x, y, size }) => {
+  if (code === "9L") return <LithiumLabel x={x} y={y} size={size} />;
   const info = getHazardClass(code);
   return (
     <g>
@@ -49,6 +50,86 @@ const HazardLabel = ({ code, x, y, size }) => {
           {code}
         </text>
       )}
+    </g>
+  );
+};
+
+/** Class 9 lithium battery label (§ 172.447): 7 stripes on top, batteries below, "9" at the bottom. */
+const LithiumLabel = ({ x, y, size }) => {
+  const c = size / 2;
+  const s = size / 100;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <title>Class 9 lithium battery label</title>
+      <polygon points={`${c},0 ${size},${c} ${c},${size} 0,${c}`} fill="#fff" stroke="#000" strokeWidth="1.2" />
+      <clipPath id={`li9-top-${Math.round(x)}-${Math.round(y)}`}>
+        <polygon points={`${c},${4 * s} ${size - 4 * s},${c} ${4 * s},${c}`} />
+      </clipPath>
+      <g clipPath={`url(#li9-top-${Math.round(x)}-${Math.round(y)})`}>
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+          <rect key={i} x={(22 + i * 8.6) * s} y={0} width={4.3 * s} height={c} fill="#000" />
+        ))}
+      </g>
+      {/* two batteries, one cracked with a flame */}
+      <rect x={30 * s} y={56 * s} width={16 * s} height={10 * s} fill="none" stroke="#000" strokeWidth={1.2 * s} />
+      <rect x={46 * s} y={59 * s} width={2.5 * s} height={4 * s} fill="#000" />
+      <rect x={53 * s} y={56 * s} width={16 * s} height={10 * s} fill="none" stroke="#000" strokeWidth={1.2 * s} />
+      <path d={`M${60 * s} ${56 * s} l${-2 * s} ${5 * s} l${3 * s} 0 l${-2 * s} ${5 * s}`} fill="none" stroke="#000" strokeWidth={1 * s} />
+      <path d={`M${73 * s} ${55 * s} q${3 * s} ${-6 * s} ${0} ${-10 * s} q${4 * s} ${4 * s} ${2 * s} ${10 * s} z`} fill="#000" />
+      <text x={c} y={size * 0.88} textAnchor="middle" fontSize={size * 0.16} fontWeight="800">
+        9
+      </text>
+    </g>
+  );
+};
+
+/** Lithium battery mark (§ 173.185(c)(3), AFMAN A14.4.8.5): red hatched border, battery symbol, UN number. */
+const LithiumMark = ({ x, y, w, un, phone }) => {
+  const h = w * 0.9;
+  const id = `li-hatch-${Math.round(x)}-${Math.round(y)}`;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <title>Lithium battery mark {un}</title>
+      <defs>
+        <pattern id={id} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="3" height="6" fill="#d0021b" />
+          <rect x="3" width="3" height="6" fill="#fff" />
+        </pattern>
+      </defs>
+      <rect width={w} height={h} fill={`url(#${id})`} stroke="#000" strokeWidth="0.8" />
+      <rect x={w * 0.07} y={h * 0.07} width={w * 0.86} height={h * 0.86} fill="#fff" />
+      {/* battery symbols */}
+      {[0, 1].map((i) => (
+        <g key={i}>
+          <rect x={w * (0.2 + i * 0.32)} y={h * 0.2} width={w * 0.24} height={h * 0.16} fill="none" stroke="#000" strokeWidth="1" />
+          <rect x={w * (0.44 + i * 0.32)} y={h * 0.25} width={w * 0.03} height={h * 0.06} fill="#000" />
+        </g>
+      ))}
+      <path d={`M${w * 0.36} ${h * 0.2} l${-w * 0.04} ${h * 0.08} l${w * 0.05} 0 l${-w * 0.04} ${h * 0.08}`} fill="none" stroke="#000" strokeWidth="1" />
+      <text x={w / 2} y={h * 0.6} textAnchor="middle" fontSize={w * 0.15} fontWeight="800">
+        {un}
+      </text>
+      {phone && (
+        <text x={w / 2} y={h * 0.78} textAnchor="middle" fontSize={w * 0.09}>
+          Tel: ________
+        </text>
+      )}
+    </g>
+  );
+};
+
+/** A long text mark, wrapped into a bordered box. */
+const WrapBox = ({ x, y, w, text, title }) => {
+  const lines = wrap(text, Math.max(10, Math.floor(w / 5)));
+  return (
+    <g>
+      <title>{title || text}</title>
+      <rect x={x} y={y} width={w} height={lines.length * 10 + 6} fill="#fff" stroke="#000" strokeWidth="1" />
+      {lines.map((l, i) => (
+        <text key={i} x={x + 4} y={y + 11 + i * 10} fontSize="8" fontWeight="700">
+          {l}
+        </text>
+      ))}
     </g>
   );
 };
@@ -138,6 +219,14 @@ const MATERIALS = {
   plastic: { front: "#3d6fb6", side: "#2f5b97", top: "#5a8ad0", edge: "#1f3f6e", tape: null },
   steel: { front: "#5b7fa6", side: "#4a6b8f", top: "#7d9cc0", edge: "#2d4560", tape: null },
   fiber: { front: "#b98b55", side: "#9b7243", top: "#cfa26b", edge: "#6b4a25", tape: null },
+  aluminum: { front: "#b9c2cc", side: "#9aa5b1", top: "#d3dae1", edge: "#5d6873", tape: null },
+  metal: { front: "#8c949c", side: "#737b84", top: "#a7aeb5", edge: "#454c53", tape: null },
+  plywood: { front: "#d6b27a", side: "#bf9860", top: "#e4c592", edge: "#7c5a2c", tape: null },
+  reconstituted: { front: "#c9a77c", side: "#b08e63", top: "#d8b98f", edge: "#6f5434", tape: null },
+  foam: { front: "#eef1f4", side: "#d9dee4", top: "#f7f9fa", edge: "#8a94a0", tape: null },
+  wovenPlastic: { front: "#e8e4d8", side: "#d3cdbd", top: "#f1eee5", edge: "#8d8670", tape: null },
+  textile: { front: "#d9ccb0", side: "#c4b593", top: "#e6dcc6", edge: "#82714c", tape: null },
+  paper: { front: "#d7b98d", side: "#c2a273", top: "#e3caa5", edge: "#80643c", tape: null },
 };
 
 /**
@@ -149,14 +238,14 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
   const hazard = plan.labels.filter((l) => l.code && l.code !== "CAO");
   const cao = plan.labels.find((l) => l.code === "CAO");
   const psn = marks.psn;
-  const rq = psn.text.startsWith("RQ ");
-  const [idNo, ...rest] = psn.text.replace(/^RQ /, "").split(" ");
+  const rq = !!psn && psn.text.startsWith("RQ ");
+  const [idNo, ...rest] = psn ? psn.text.replace(/^RQ /, "").split(" ") : [""];
   const max = narrow ? 26 : 20;
   const all = wrap(rest.join(" "), max);
   const lines = all.slice(0, 3);
   if (all.length > 3) lines[2] = `${lines[2].slice(0, max - 2)}…`;
 
-  const n = hazard.length + (cao ? 1 : 0) + (marks.lq ? 1 : 0);
+  const n = hazard.length + (cao ? 1 : 0) + (marks.lq ? 1 : 0) + (marks.liMark ? 1 : 0);
   const size = Math.min(narrow ? 62 : 78, (W - 24 - 8 * Math.max(0, n - 1)) / Math.max(1, n));
   const ly = y0 + (narrow ? 72 : 82);
   const row = [];
@@ -189,7 +278,19 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
         <Callout n={num.lq} x={x + 4} y={ly + 4} />
       </g>
     );
+    lx += size + 8;
   }
+  if (marks.liMark) {
+    const x = lx;
+    row.push(
+      <g key="liMark">
+        <LithiumMark x={x} y={ly} w={size} un={marks.liMark.un} phone={marks.liMark.phone} />
+        <Callout n={num.liMark} x={x + 4} y={ly + 4} />
+      </g>
+    );
+  }
+  // long lithium text marks, wrapped, above the small marks
+  const wraps = ["liPax", "liAirVessel", "liDamaged"].filter((k) => marks[k]);
 
   // small marks along the bottom, wrapping upward when a row is full
   const small = [];
@@ -197,7 +298,7 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
   ["airEligible", "inhalation", "heat"].forEach((key) => marks[key] && small.push({ key, w: marks[key].text.length * 9 * 0.62 + 10 }));
   const placed = [];
   let bx = x0 + 12;
-  let by = y0 + H - 28;
+  let by = y0 + H - 28 - wraps.length * 30;
   small.forEach((m) => {
     if (bx + m.w > x0 + W - 8 && bx > x0 + 12) {
       bx = x0 + 12;
@@ -209,6 +310,13 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
 
   return (
     <g>
+      {wraps.map((k, i) => (
+        <g key={k}>
+          <WrapBox x={x0 + 12} y={y0 + H - 32 - (wraps.length - 1 - i) * 30} w={W - 30} text={marks[k].text} title={marks[k].detail} />
+          <Callout n={num[k]} x={x0 + W - 16} y={y0 + H - 32 - (wraps.length - 1 - i) * 30} />
+        </g>
+      ))}
+      {psn && (
       <g>
         <title>{psn.text}</title>
         {rq && (
@@ -226,6 +334,7 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
         ))}
         <Callout n={num.psn} x={x0 + 8} y={y0 + 8} />
       </g>
+      )}
 
       {marks.address &&
         (narrow ? (
@@ -376,6 +485,31 @@ function Jerrican({ plan, num, air }) {
   );
 }
 
+/** Bag (sack): tied neck, slightly bulging body. */
+function Bag({ plan, num, air }) {
+  const x0 = 78;
+  const W = 244;
+  const top = 58;
+  const bottom = 328;
+  const c = MATERIALS[plan.container.material] || MATERIALS.paper;
+  return (
+    <g>
+      <path d={`M${x0 + 70} ${top + 4} L${x0 + 96} ${top - 30} H${x0 + W - 96} L${x0 + W - 70} ${top + 4} Z`} fill={c.side} stroke={c.edge}>
+        <title>Closed neck (sewn, tied or folded)</title>
+      </path>
+      <rect x={x0 + 92} y={top - 14} width={W - 184} height="8" fill={c.edge} opacity="0.6" />
+      <path
+        d={`M${x0 + 10} ${top} Q${x0 + W / 2} ${top - 12} ${x0 + W - 10} ${top} Q${x0 + W + 8} ${(top + bottom) / 2} ${x0 + W - 6} ${bottom} H${x0 + 6} Q${x0 - 8} ${(top + bottom) / 2} ${x0 + 10} ${top} Z`}
+        fill={c.front}
+        stroke={c.edge}
+      />
+      {plan.container.material === "wovenPlastic" &&
+        [1, 2, 3, 4, 5].map((i) => <line key={i} x1={x0 + 6} y1={top + i * 45} x2={x0 + W - 6} y2={top + i * 45} stroke={c.edge} strokeOpacity="0.2" />)}
+      <Front plan={plan} num={num} air={air} x0={x0 + 14} y0={top + 12} W={W - 28} H={bottom - top - 22} narrow />
+    </g>
+  );
+}
+
 function Cylinder({ plan, num }) {
   const cx = 200;
   const bw = 150; // body width
@@ -481,6 +615,8 @@ const PackageDrawing = ({ plan, item, air }) => {
         <Drum plan={plan} num={num} air={air} />
       ) : plan.shape === "jerrican" ? (
         <Jerrican plan={plan} num={num} air={air} />
+      ) : plan.shape === "bag" ? (
+        <Bag plan={plan} num={num} air={air} />
       ) : (
         <Box plan={plan} num={num} air={air} />
       )}

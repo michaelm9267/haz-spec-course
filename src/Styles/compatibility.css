@@ -291,3 +291,37 @@
     margin-top: 6px;
   }
 }
+
+/* "Item" of a vehicle, generator …: type-ahead list of common assets */
+.asset-picker {
+  margin: 0;
+}
+.asset-results {
+  max-height: 340px;
+}
+.asset-results .asset-group {
+  position: sticky;
+  top: -4px;
+  padding: 6px 8px 4px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.asset-results .asset-option {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.asset-results .asset-option.active {
+  background: var(--surface-alt);
+}
+.asset-results .asset-option small {
+  color: var(--text-muted);
+  white-space: nowrap;
+}

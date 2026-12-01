@@ -2,9 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { useLocation, useNavigate } from "react-router-dom";
 import afman from "./afman";
 import cfr from "./cfr";
+import iata from "./iata";
 import { findEquivalent } from "../utils/hazard";
 
-export const REGULATIONS = { afman, cfr };
+export const REGULATIONS = { afman, cfr, iata };
 export const DEFAULT_REGULATION = "afman";
 const STORAGE_KEY = "hazref.regulation";
 

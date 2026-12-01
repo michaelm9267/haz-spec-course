@@ -72,7 +72,7 @@ const Compatibility = () => {
       <h1>Load compatibility</h1>
       <p className="compat-intro">
         Build a load from the {config.name} table and check every pair of items against the segregation
-        rules. Use the regulation switch in the header to work from {isAfman ? "49 CFR" : "AFMAN 24-604"} instead.
+        rules. Use the regulation switch in the header to work from another regulation instead.
       </p>
 
       <div className="compat-modes" role="radiogroup" aria-label="Rule set">

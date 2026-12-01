@@ -156,6 +156,9 @@ const Header = () => {
             <NavLink to="/packaging">Packaging</NavLink>
           </li>
           <li>
+            <NavLink to="/sds">SDS Reader</NavLink>
+          </li>
+          <li>
             <NavLink to="/dodaac">DoDAAC</NavLink>
           </li>
           <li>

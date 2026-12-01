@@ -1,0 +1,31 @@
+{
+  "edition": "2026",
+  "source": "https://www.fedex.com/content/dam/fedex/us-united-states/services/DG_IATA_Variations_2026.pdf",
+  "note": "Summarised from FedEx Express operator variations (FX) published for the IATA DGR. Read the FedEx document for the full wording.",
+  "variations": [
+    { "code": "FX-01", "details": "Class 1: only Division 1.4 explosives are accepted. Class 1 on IPF, IP1 or IXF may need a pre-alert or pre-approval (+1 877 398 5851); Class 1 originating outside the U.S. needs pre-approval." },
+    { "code": "FX-02", "details": "(a) Division 6.1 (primary or subsidiary) in PG I or II, except UN1230 Methanol and excepted quantities: UN specification packaging meeting PG I performance (or a DOT-SP packaging / 49 CFR 173.13 within the U.S.).\n(b) Not accepted: Poison Inhalation Hazard Zone A, and any Class 2 with a toxic primary or subsidiary hazard.\n(c) PCBs (UN2315, UN3432, and UN3077/UN3082 if they contain PCBs): IP3/IP3A inner metal packaging with absorbent for liquids; outer 1A2 drum, 4H2 box, or DOT-SP 8249/9168/11248.\n(d) Division 4.3: limited quantity (Y packing instruction), 49 CFR 173.13, a DOT-SP not requiring placards (U.S. domestic), or via a staffed FedEx DG facility.\n(e) UN1070, UN1072, UN2451, UN3156, UN3157, UN3356: packaging per 49 CFR 173.302(f)/173.304(f), UN spec PG I/II or ATA 300 Cat I, marked \"DOT31FP\". In overpacks, the mark must be visible, the overpack marked \"DOT31FP compliant\", or the declaration must state \"This shipment is prepared in accordance with USG-18 and FX-02(e)\".\n(f) Some 49 CFR exceptions allowed within the U.S. and Puerto Rico (magnetized material, special permits, environmentally hazardous substances in non-bulk, small amounts of ethyl alcohol)." },
+    { "code": "FX-03", "details": "Class 7: pre-alert or pre-approval on IPF, IP1 or IXF; pre-approval when originating outside the U.S.; labelled radioactive material with certain subsidiary hazards needs pre-approval; all fissile shipments need pre-approval (+1 901 375 6806, option 4). Mixtures/solutions: enter \"mixture\" or \"solution\" with the physical and chemical form." },
+    { "code": "FX-04", "details": "Not accepted: UN1796, UN1826 and UN2031 over 40% (show the concentration with the shipping name when accepted); UN1001 Acetylene, dissolved; UN1162 Dimethyldichlorosilane; UN1308 Zirconium suspended in a flammable liquid, PG I; UN1873 Perchloric acid over 50%; waste; select agents. SP A209, and A2/A183 approvals, need pre-approval. Hoverboards (UN3171, UN3556, UN3557, UN3558) only new, in original packaging, from companies." },
+    { "code": "FX-05", "details": "Lithium batteries: SP A88/A99 need pre-approval (A88A99approvalrequest@fedex.com). Lithium batteries may not share a package or overpack with Divisions 1.4, 2.1, 3, 4.1, 4.2, 4.3, 5.1, 5.2, 8, or 2.2 with a Cargo Aircraft Only label. Data loggers (other than SenseAware) need pre-approval." },
+    { "code": "FX-06", "details": "All documents, marks and labels must fit on the top or sides of the outer package, not the bottom (UN specification marks excepted). FedEx-branded packaging may not be used for dangerous goods or dry ice, with listed exceptions (Section II lithium batteries, UN3373, dry ice in TempAssure)." },
+    { "code": "FX-07", "details": "Where FX-18 doesn't apply: handwritten declarations are not accepted. UN/ID number, shipping name, class, subsidiary hazard, PG, packaging type, packing instruction, authorization and emergency number must be typed or computer generated (technical name may be handwritten). Handwritten changes must be legible and signed." },
+    { "code": "FX-08", "details": "Three copies of the Shipper's Declaration at origin, at least two with red diagonal hatchings in the left and right margins. For more than one outer package or overpack, attach one extra black-and-white copy to each additional package." },
+    { "code": "FX-09", "details": "Packed-in-one and overpack shipments to or from the U.S. must meet the segregation requirements of 49 CFR 177.848." },
+    { "code": "FX-10", "details": "Accessible and inaccessible DG dropped off at staffed U.S. FedEx Express locations must be processed with a FedEx or third-party automation system, not paper air waybills." },
+    { "code": "FX-18", "details": "Shipments originating in the U.S.: the Shipper's Declaration must be prepared with software that has DG compliance edit checks: FedEx electronic shipping solutions, recognized shipper proprietary software, or FedEx-recognized DG vendor software. Doesn't apply to shipments from outside the U.S. (including Puerto Rico), IXF, IP1, or Class 7." }
+  ],
+  "notAccepted": {
+    "UN1001": "FX-04(d): Acetylene, dissolved is not accepted.",
+    "UN1162": "FX-04(d): Dimethyldichlorosilane is not accepted.",
+    "UN1796": "FX-04(a): not accepted over 40% concentration; show the concentration with the shipping name.",
+    "UN1826": "FX-04(a): not accepted over 40% concentration; show the concentration with the shipping name.",
+    "UN2031": "FX-04(a): not accepted over 40% concentration; show the concentration with the shipping name.",
+    "UN1873": "FX-04(d): not accepted over 50% concentration.",
+    "UN1308": "FX-04(d): not accepted in Packing Group I."
+  },
+  "dot31fp": ["UN1070", "UN1072", "UN2451", "UN3156", "UN3157", "UN3356"],
+  "pcb": ["UN2315", "UN3077", "UN3082", "UN3432"],
+  "hoverboards": ["UN3171", "UN3556", "UN3557", "UN3558"],
+  "lithium": ["UN3090", "UN3091", "UN3480", "UN3481"]
+}

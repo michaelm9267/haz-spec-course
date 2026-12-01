@@ -8,7 +8,9 @@ const includes = (field, q) => (field || "").toLowerCase().includes(q);
 
 const preLine = (text) => <span className="pre-line">{text}</span>;
 
-const buildTabs = (config, data) => [
+const buildTabs = (config, data) =>
+  [
+
   {
     key: "items",
     label: config.tabs.items,
@@ -31,7 +33,7 @@ const buildTabs = (config, data) => [
       { key: "details", header: "Details", render: (row) => preLine(row.details) },
     ],
   },
-  {
+  config.tabs.substances && {
     key: "substances",
     label: config.tabs.substances,
     rows: data.substances,
@@ -44,7 +46,20 @@ const buildTabs = (config, data) => [
       { key: "kg", header: "RQ (kg)", width: "8rem" },
     ],
   },
-];
+  // IATA: the FedEx Express operator variations
+  config.tabs.variations && {
+    key: "variations",
+    label: config.tabs.variations,
+    rows: data.variations || [],
+    filterPlaceholder: "Filter by code or text",
+    getRowKey: (row) => row.code,
+    filterRow: (row, q) => includes(row.code, q) || includes(row.details, q),
+    columns: [
+      { key: "code", header: "Variation", width: "6rem" },
+      { key: "details", header: "Details (summary)", render: (row) => preLine(row.details) },
+    ],
+  },
+  ].filter(Boolean);
 
 const HazTables = () => {
   const navigate = useNavigate();
@@ -112,7 +127,8 @@ const HazTables = () => {
       />
 
       <p className="source-note">
-        {data.sourceNote} This is a study and reference aid, not the official regulation.
+        {data.sourceNote} This is a study and reference aid.
+        {data.sourceUrl && <> <a href={data.sourceUrl} target="_blank" rel="noreferrer">Open the full AFMAN PDF</a>.</>}
       </p>
     </div>
   );

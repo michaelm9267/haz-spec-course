@@ -268,3 +268,85 @@
   background: var(--surface);
   color: #1f5c33;
 }
+
+/* FedEx carrier rules for a package */
+.pkg-fedex {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+.pkg-fedex.has-errors {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+.pkg-fedex h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+.pkg-fedex ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.pkg-fedex li + li {
+  margin-top: 4px;
+}
+.pkg-fedex .pkg-fedex-tag {
+  font-weight: 600;
+  margin-right: 4px;
+}
+.pkg-fedex small {
+  opacity: 0.85;
+}
+
+/* vehicles, engines, machinery: preparation rules instead of a drawing */
+.pkg-article {
+  margin-top: 16px;
+}
+.pkg-article ol {
+  padding-left: 20px;
+}
+.pkg-article ol li + li {
+  margin-top: 6px;
+}
+.pkg-article-kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.pkg-article-free {
+  background: #e3f4e8;
+  color: #1d6b38;
+}
+
+/* lithium cells and batteries */
+.pkg-lithium {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.pkg-lithium legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.pkg-li-status {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border-left: 4px solid var(--link);
+}
+.pkg-li-status.li-excepted {
+  border-left-color: #1d6b38;
+}
+.pkg-li-status.li-full,
+.pkg-li-status.li-smallAir {
+  border-left-color: var(--warning-text);
+}
+.pkg-li-status.li-damaged {
+  border-left-color: var(--danger-text);
+}

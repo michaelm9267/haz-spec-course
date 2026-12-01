@@ -1,6 +1,10 @@
 import { getHazardClass, splitList } from "../utils/hazard";
 import { afmanExceptedQuantity, afmanLimitedQuantity } from "../utils/quantities";
 
+export const afmanEdition = "6 June 2025, incorporating Change 1 dated 17 August 2026";
+export const afmanManualUrl =
+  "https://static.e-publishing.af.mil/production/1/af_a4/publication/afman24-604/afman24-604.pdf";
+
 const CARGO_ONLY_CODES = ["P1", "P2", "P3", "P4"];
 
 /**
@@ -66,7 +70,8 @@ const afman = {
         lbs: s.reportable_quantity_lbs,
         kg: s.reportable_quantity_kg,
       })),
-      sourceNote: "Source: AFMAN 24-604 (2025), Attachment 4 Tables A4.1–A4.3, extracted from the PDF.",
+      sourceNote: `Source: AFMAN 24-604 (${afmanEdition}), Attachment 4 Tables A4.1–A4.3.`,
+      sourceUrl: afmanManualUrl,
       provisionsMissingText: "Not defined in Table A4.2 of this edition.",
     };
   },

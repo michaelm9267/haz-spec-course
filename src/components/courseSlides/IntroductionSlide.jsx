@@ -1,5 +1,6 @@
 import React from "react";
 import { assetUrl } from "../../utils/hazard";
+import { afmanManualUrl } from "../../regulations/afman";
 
 const TOPICS = [
   "Disclaimer",
@@ -36,7 +37,8 @@ const IntroductionSlide = () => (
     </div>
 
     <div className="callout">
-      <strong>Objective:</strong> By the end of this course, given a copy of DAFMAN 24-604,
+      <strong>Objective:</strong> By the end of this course, given a copy of{" "}
+      <a href={afmanManualUrl} target="_blank" rel="noreferrer">AFMAN 24-604</a>,
       students should be able to complete a 15-question test and achieve 80% with no instructor
       assistance.
     </div>

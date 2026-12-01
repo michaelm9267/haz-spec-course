@@ -11,6 +11,9 @@ import {
   containersFor,
   declarationLines,
   defaultContainer,
+  defaultInner,
+  INNERS,
+  innersFor,
   isAirMode,
   isCylinderGas,
   modesFor,
@@ -19,6 +22,12 @@ import {
   withPackages,
 } from "../utils/packaging";
 import { division } from "../utils/quantities";
+import { SERVICE_NAMES, fedexService } from "../utils/fedex";
+import { ARTICLE_LABELS, ITEM_EXAMPLES, articleKind, assetType, batteryFor, defaultArticle, fuelFor, fuelOptions } from "../utils/articles";
+import ArticleDetails from "./ArticleDetails";
+import { lithiumEntry } from "../utils/lithium";
+import AssetPicker from "./AssetPicker";
+import FedexToggle from "./FedexToggle";
 import "../Styles/calculators.css";
 import "../Styles/declaration.css";
 import "../Styles/packaging.css";
@@ -55,7 +64,11 @@ const lqBenefits = (s, regKey) =>
     "no UN-specification packaging needed (a strong outer packaging, 30 kg gross at most)",
     `the limited quantity ${s.air ? "“Y” " : ""}mark instead of the UN specification mark`,
     s.air ? "hazard labels are still required by air" : "no hazard labels",
-    regKey === "afman" ? "LTD QTY in the Authorization column of the DAF Form 7507" : "“Limited Quantity” on the shipping paper",
+    regKey === "afman"
+      ? "LTD QTY in the Authorization column of the DAF Form 7507"
+      : regKey === "iata"
+        ? "“Limited Quantity” on the Shipper's Declaration"
+        : "“Limited Quantity” on the shipping paper",
   ].join("; ");
 
 /**
@@ -105,8 +118,150 @@ const LqSuggestion = ({ s, item, pkg, regKey, onUse }) => {
   );
 };
 
-const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
-  const plan = packagingPlan(item, pkg, { regKey, mode });
+/** FedEx's own rules for this package (when "FedEx shipment" is ticked). */
+const FedexBox = ({ checks, service }) =>
+  checks.length > 0 && (
+    <div className={`pkg-fedex${checks.some((c) => c.level === "error") ? " has-errors" : ""}`} role="alert">
+      <h3>{service ? SERVICE_NAMES[service] : "FedEx"}</h3>
+      <ul>
+        {checks.map((c, i) => (
+          <li key={i}>
+            <span className="pkg-fedex-tag">{c.level === "error" ? "Not accepted:" : "Check:"}</span>
+            {c.text} {c.cite && <small>({c.cite})</small>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+/** Fuel, battery and handling for a vehicle, engine, machinery or battery-powered equipment. */
+const ArticleFields = ({ pkg, kind, fuels, regKey, set, onChange }) => (
+  <>
+    <div className="decl-field wide">
+      <span>Item</span>
+      <AssetPicker
+        value={pkg.description || ""}
+        prefer={assetType(kind)}
+        placeholder={`${ITEM_EXAMPLES[kind]} — type to search or enter your own`}
+        onChange={(description) => onChange({ ...pkg, description })}
+        onPick={(a) => onChange({ ...pkg, description: a.name, battery: batteryFor(a, pkg.battery), fuelType: fuelFor(a, kind, pkg.fuelType) })}
+      />
+      <small>What it is, as it goes on the declaration: 1 × item × weight. Pick a common asset or type your own.</small>
+    </div>
+    <Field label="Container">
+      <select value={["unpacked", "pallet", "crate"].includes(pkg.container) ? pkg.container : "unpacked"} onChange={set("container")}>
+        {["unpacked", "pallet", "crate"].map((k) => (
+          <option key={k} value={k}>
+            {CONTAINERS[k].name}
+          </option>
+        ))}
+      </select>
+    </Field>
+    <ArticleDetails value={pkg} onChange={onChange} kind={kind} showFuelLevel fuelLevels={fuels} />
+    {kind === "vehicleLiquid" && regKey !== "afman" && (
+      <label className="decl-checkbox">
+        <input type="checkbox" checked={!!pkg.diesel} onChange={set("diesel")} /> Self-propelled, diesel fuel
+      </label>
+    )}
+    {kind !== "machinery" && (
+      <label className="decl-checkbox">
+        <input type="checkbox" checked={!!pkg.notUpright} onChange={set("notUpright")} /> May be handled other than upright
+      </label>
+    )}
+  </>
+);
+
+/** Cells or batteries, their rating and condition (UN3090, UN3091, UN3480, UN3481). */
+const LithiumFields = ({ pkg, li, regKey, mode, set }) => {
+  const ion = li.chem === "ion";
+  const unit = pkg.liUnit === "cell" ? "cell" : "battery";
+  const air = regKey !== "cfr" || isAirMode(mode);
+  return (
+    <fieldset className="pkg-lithium wide">
+      <legend>{ion ? "Lithium ion" : "Lithium metal"} {li.config === "battery" ? "cells or batteries" : li.config === "contained" ? "batteries contained in equipment" : "batteries packed with equipment"}</legend>
+      <div className="decl-fields">
+        <Field label="Cells or batteries?" hint="A single-cell battery counts as a cell.">
+          <select value={unit} onChange={set("liUnit")}>
+            <option value="battery">Batteries</option>
+            <option value="cell">Cells</option>
+          </select>
+        </Field>
+        <Field
+          label={ion ? `Watt-hours (Wh) per ${unit}` : `Lithium content (g) per ${unit}`}
+          hint={
+            <>
+              {ion ? "Printed on the case. Not there? Wh = volts × amp-hours." : "From the manufacturer's data sheet or test summary."}{" "}
+              <Link to="/calculators?calc=lithium">Lithium content calculator</Link>
+            </>
+          }
+        >
+          <input type="number" min="0" step="any" inputMode="decimal" value={pkg.liRating ?? ""} onChange={set("liRating")} />
+        </Field>
+        <Field label={`Number of ${unit}s in the package`}>
+          <input type="number" min="1" step="1" inputMode="numeric" value={pkg.liCount ?? "1"} onChange={set("liCount")} />
+        </Field>
+        {ion && li.config === "battery" && air && regKey !== "afman" && (
+          <label className="decl-checkbox">
+            <input type="checkbox" checked={!!pkg.liSoc30} onChange={set("liSoc30")} /> Charged to 30% or less
+          </label>
+        )}
+        {li.config === "contained" && (
+          <>
+            <label className="decl-checkbox">
+              <input type="checkbox" checked={!!pkg.liButton} onChange={set("liButton")} /> Only button cells
+            </label>
+            {regKey !== "afman" && (
+              <label className="decl-checkbox" title="§ 173.185(c)(3): no mark for a consignment of no more than two packages, each with no more than four cells or two batteries installed.">
+                <input type="checkbox" checked={!!pkg.liSmallConsignment} onChange={set("liSmallConsignment")} /> Two packages or fewer in this shipment
+              </label>
+            )}
+          </>
+        )}
+        <label className="decl-checkbox">
+          <input type="checkbox" checked={!!pkg.liDamaged} onChange={set("liDamaged")} /> Damaged, defective or recalled
+        </label>
+      </div>
+    </fieldset>
+  );
+};
+
+const LI_STATUS = {
+  excepted: "Excepted smaller batteries",
+  smallAir: "Smaller batteries by air: fully marked and labeled",
+  full: "Fully regulated",
+  damaged: "Damaged or defective",
+};
+
+/** The preparation rules for an article, in place of the package drawing. */
+const ArticlePanel = ({ plan, kind }) => (
+  <div className="pkg-article">
+    <p className="pkg-article-kind">
+      <strong>{ARTICLE_LABELS[kind]}</strong>
+      {plan.article.nonRegulated && <span className="badge pkg-article-free">Not regulated as prepared</span>}
+    </p>
+    <h3>How to prepare it</h3>
+    <ol>
+      {plan.packaging.map((p) => (
+        <li key={p.text}>
+          {p.text} <Cite>{p.cite}</Cite>
+        </li>
+      ))}
+    </ol>
+    {plan.notes.length > 0 && (
+      <>
+        <h3>Also check</h3>
+        <ul className="pkg-notes">
+          {plan.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      </>
+    )}
+  </div>
+);
+
+const PackageCard = ({ pkg, item, regKey, mode, fedex, onChange, onRemove }) => {
+  const plan = packagingPlan(item, pkg, { regKey, mode, fedex });
   const set = (k) => (e) =>
     onChange({
       ...pkg,
@@ -118,13 +273,19 @@ const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
   const container = containerOf(pkg);
   const single = container.kind === "single";
   const options = containersFor(pkg.state);
+  const kind = articleKind(item);
+  const li = lithiumEntry(item);
+  const isArticle = pkg.state === "article";
+  const fuels = fuelOptions(item);
   const setState = (e) => {
     const state = e.target.value;
     const keep = CONTAINERS[pkg.container]?.states.includes(state);
     onChange({
       ...pkg,
+      ...(state === "article" ? { ...defaultArticle(item), limitedQuantity: false } : {}),
       state,
       container: keep ? pkg.container : defaultContainer(state),
+      inner: INNERS[pkg.inner]?.states.includes(state) ? pkg.inner : defaultInner(state),
       unit: state === "liquid" ? "L" : "kg",
     });
   };
@@ -150,12 +311,17 @@ const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
       <div className="decl-fields pkg-fields">
         <Field label="Physical state">
           <select value={pkg.state} onChange={setState}>
+            {kind && <option value="article">Article: {ARTICLE_LABELS[kind].split(" (")[0].toLowerCase()}</option>}
             <option value="liquid">Liquid</option>
             <option value="solid">Solid</option>
             {gasOk && <option value="gas">Gas (cylinder)</option>}
           </select>
         </Field>
-        {pkg.state !== "gas" && (
+        {isArticle && (
+          <ArticleFields pkg={pkg} kind={kind} fuels={fuels} regKey={regKey} set={set} onChange={onChange} />
+        )}
+        {li && <LithiumFields pkg={pkg} li={li} regKey={regKey} mode={mode} set={set} />}
+        {pkg.state !== "gas" && !isArticle && (
           <Field
             label="Container"
             hint={
@@ -178,10 +344,10 @@ const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
                   "Combination (inner receptacles in an outer packaging)",
                 ],
                 ["single", "Single packaging"],
-              ].map(([kind, label]) => (
-                <optgroup key={kind} label={label}>
+              ].map(([group, label]) => (
+                <optgroup key={group} label={label}>
                   {options
-                    .filter((k) => CONTAINERS[k].kind === kind)
+                    .filter((k) => CONTAINERS[k].kind === group)
                     .map((k) => (
                       <option key={k} value={k}>
                         {CONTAINERS[k].name} ({CONTAINERS[k].code})
@@ -192,12 +358,27 @@ const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
             </select>
           </Field>
         )}
+        {!single && !isArticle && (
+          <Field label="Inner packaging" hint="What the material is in, inside the outer packaging.">
+            <select value={innersFor(pkg.state).includes(pkg.inner) ? pkg.inner : defaultInner(pkg.state)} onChange={set("inner")}>
+              {innersFor(pkg.state).map((k) => (
+                <option key={k} value={k}>
+                  {INNERS[k].name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <>
           <Field
             label={
-              single
-                ? `Quantity in the ${container.shape}`
-                : "Quantity per inner receptacle"
+              isArticle
+                ? kind === "machinery"
+                  ? "Hazardous material in each item"
+                  : "Weight of each item"
+                : single
+                  ? `Quantity in the ${container.shape}`
+                  : "Quantity per inner packaging"
             }
           >
             <div className="pkg-qty">
@@ -218,8 +399,8 @@ const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
               </select>
             </div>
           </Field>
-          {!single && (
-            <Field label={`Inner receptacles in the ${container.shape}`}>
+          {!single && !isArticle && (
+            <Field label={`Inner packagings in the ${container.shape}`}>
               <input
                 type="number"
                 min="1"
@@ -261,19 +442,23 @@ const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
             <input value={pkg.technicalName} onChange={set("technicalName")} />
           </Field>
         )}
-        <label className="decl-checkbox">
-          <input
-            type="checkbox"
-            checked={pkg.limitedQuantity}
-            onChange={set("limitedQuantity")}
-          />{" "}
-          Ship as a limited quantity
-        </label>
+        {!isArticle && !li && (
+          <label className="decl-checkbox">
+            <input
+              type="checkbox"
+              checked={pkg.limitedQuantity}
+              onChange={set("limitedQuantity")}
+            />{" "}
+            Ship as a limited quantity
+          </label>
+        )}
         <label className="decl-checkbox">
           <input type="checkbox" checked={pkg.rq} onChange={set("rq")} />{" "}
           Reportable quantity (RQ)
         </label>
       </div>
+
+      <FedexBox checks={plan.fedex} service={fedexService(regKey, mode)} />
 
       {plan.blocked ? (
         <p className="pkg-blocked" role="alert">
@@ -297,13 +482,24 @@ const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
               onUse={() => onChange({ ...pkg, limitedQuantity: true, container: single ? "4G" : pkg.container })}
             />
           )}
+          {plan.lithium && LI_STATUS[plan.lithium.status] && (
+            <p className={`pkg-li-status li-${plan.lithium.status}`}>
+              <strong>{LI_STATUS[plan.lithium.status]}</strong>
+              {plan.lithium.noShippingPaper && " — no shipping papers or Shipper's Declaration needed"}
+            </p>
+          )}
+          {isArticle ? (
+            <ArticlePanel plan={plan} kind={kind} />
+          ) : (
           <div className="pkg-body">
             <figure className="pkg-figure">
               <PackageDrawing plan={plan} item={item} air={air} />
               <figcaption>
                 {plan.shape === "cylinder"
                   ? "Cylinder: labels on the shoulder, shipping name and address on the body."
-                  : plan.shape === "box"
+                  : plan.shape === "bag"
+                    ? `${container.name} (${container.code}): markings and labels on one face.`
+                    : plan.shape === "box"
                     ? `${container.name} (${container.code}), front and right side${plan.marks.some((m) => m.key === "arrows") ? " (orientation arrows go on the opposite side too)" : ""}.`
                     : `${container.name} (${container.code}): markings and labels on the side${plan.marks.some((m) => m.key === "arrows") ? ", orientation arrows on two opposite sides" : ""}.`}{" "}
                 Numbers match the lists. Illustration only — not to scale.
@@ -376,6 +572,7 @@ const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
               )}
             </div>
           </div>
+          )}
         </>
       )}
     </section>
@@ -383,7 +580,7 @@ const PackageCard = ({ pkg, item, regKey, mode, onChange, onRemove }) => {
 };
 
 /** Sends the packages to the Shipper's Declaration page, filled in. */
-const ToDeclaration = ({ packages, items, regKey, mode }) => {
+const ToDeclaration = ({ packages, items, regKey, mode, fedex }) => {
   const navigate = useNavigate();
   const existing = loadDraft(regKey);
   const { lines, skipped } = declarationLines(packages, items, {
@@ -396,15 +593,17 @@ const ToDeclaration = ({ packages, items, regKey, mode }) => {
       regKey,
       mode,
       replace,
+      fedex,
     });
     saveDraft(regKey, decl);
     navigate("/declaration?from=packaging");
   };
-  const what = afman ? "DAF Form 7507" : "shipping paper";
+  const iata = regKey === "iata";
+  const what = afman ? "DAF Form 7507" : iata ? "Shipper's Declaration" : "shipping paper";
   return (
     <section className="calc-card pkg-todecl" aria-label={`Create the ${what}`}>
       <h2>
-        {afman ? "Shipper's Declaration (DAF Form 7507)" : "Shipping paper"}
+        {afman ? "Shipper's Declaration (DAF Form 7507)" : iata ? "Shipper's Declaration (IATA)" : "Shipping paper"}
       </h2>
       <p className="calc-intro">
         Puts{" "}
@@ -413,8 +612,10 @@ const ToDeclaration = ({ packages, items, regKey, mode }) => {
         and type of packages, quantity,{" "}
         {afman
           ? "packing paragraph, NEW, RQ and LTD QTY"
-          : "packaging section, RQ and limited quantity"}
-        , the {afman ? "aircraft" : "mode"}, and the ERG emergency information
+          : iata
+            ? "NEW, RQ and limited quantity (enter the IATA packing instruction yourself)"
+            : "packaging section, RQ and limited quantity"}
+        , the {afman || iata ? "aircraft" : "mode"}, and the ERG emergency information
         and phone number. Shipper, consignee and anything else you've already
         entered there is kept.
       </p>
@@ -490,13 +691,13 @@ const Guide = () => {
         Add what you're shipping and how it's packed. For each package HazRef
         suggests the packaging, markings and labels from {config.name}, and
         draws where they go. It's a study aid: confirm against the packing{" "}
-        {key === "afman" ? "paragraph" : "section"} and the regulation before
+        {key === "afman" ? "paragraph" : key === "iata" ? "instruction" : "section"} and the regulation before
         you ship.
       </p>
 
       <section className="calc-card">
         <div className="decl-fields">
-          <Field label={key === "afman" ? "Aircraft" : "Mode of transport"}>
+          <Field label={key === "cfr" ? "Mode of transport" : "Aircraft"}>
             <select
               value={mode}
               onChange={(e) => setState({ ...state, mode: e.target.value })}
@@ -508,6 +709,14 @@ const Guide = () => {
               ))}
             </select>
           </Field>
+          {key !== "afman" && (
+            <FedexToggle
+              checked={!!state.fedex}
+              onChange={(e) => setState({ ...state, fedex: e.target.checked })}
+              service={fedexService(key, mode)}
+              general
+            />
+          )}
           <div className="decl-field wide">
             <span>Add a material</span>
             <ItemPicker
@@ -533,6 +742,7 @@ const Guide = () => {
           item={data.items[pkg.id]}
           regKey={key}
           mode={mode}
+          fedex={key !== "afman" && !!state.fedex}
           onChange={(p) => update(packages.map((q, j) => (j === i ? p : q)))}
           onRemove={() => update(packages.filter((_, j) => j !== i))}
         />
@@ -544,6 +754,7 @@ const Guide = () => {
           items={data.items}
           regKey={key}
           mode={mode}
+          fedex={key !== "afman" && !!state.fedex}
         />
       )}
     </div>

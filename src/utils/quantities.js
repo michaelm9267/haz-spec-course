@@ -1,6 +1,6 @@
 // Excepted quantity (EQ) and limited quantity (LQ) eligibility and limits for a table entry.
 //
-// AFMAN 24-604 (2025): Attachment 19 — A19.2 / Table A19.1 (EQ), A19.3 / Table A19.2 (LQ).
+// AFMAN 24-604, Change 1 (17 August 2026), Attachment 19: A19.2 (EQ) and A19.3 (LQ).
 // 49 CFR: § 173.4a (EQ); §§ 173.150–173.155 and 173.306 (LQ, ground); § 173.27(f) Table 3 (LQ, aircraft).
 //
 // Each function returns a "card":
@@ -147,7 +147,7 @@ export function afmanExceptedQuantity(item) {
 
   return card(T, cite, {
     status: "permitted",
-    summary: "May be shipped as an excepted quantity within these limits, if the material isn't in a device that is a component of a non-hazardous item (A19.2.1.11).",
+    summary: "May be shipped as an excepted quantity within these limits. For material in a device that is part of a nonhazardous item, see A19.2.1.11, including its exception for temperature-sensing devices.",
     rows: [{ label: `Class ${div}${effectivePg ? `, PG ${effectivePg}` : ""}`, inner: fmtAmount(inner, state), outer: fmtAmount(outer, state) }],
     notes,
   });
@@ -188,7 +188,7 @@ export function afmanLimitedQuantity(item) {
   const pg = item.pg;
   const notes = [
     "Combination packagings only; single and composite packagings are not permitted. Gross weight ≤ 30 kg (66 lb) (A19.3).",
-    "Package must pass a 1.2 m drop test and a 3 m stacking test (A19.3.4). Mark, label and certify per Attachments 14, 15 and 17 (A19.3.5).",
+    "Package must pass a 1.2 m drop test and a 3 m stacking test (A19.3.4). Liquid packaging must meet A3.1.7 air-eligibility requirements. Mark, label and certify per Attachments 14, 15 and 17 (A19.3.5).",
   ];
 
   if (!div) return no(T, cite, "No hazard class is assigned to this entry.");

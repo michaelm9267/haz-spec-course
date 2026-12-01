@@ -1,6 +1,6 @@
 // Load compatibility / segregation checks.
 //
-// AFMAN 24-604 (2025) Attachment 18: Table A18.1 + notes, Table A18.2 + notes, A18.4 (Chapter 3).
+// AFMAN 24-604, Change 1 (17 August 2026), Attachment 18: Tables A18.1 and A18.2, notes, and A18.4.
 // 49 CFR: § 175.78 (aircraft) and § 177.848 (highway).
 //
 // checkLoad(entries, mode) -> { pairs, worst }
@@ -22,6 +22,8 @@ export const MODES = {
   afman3: { label: "AFMAN 24-604 — Chapter 3 tactical/contingency (A18.4)", regulation: "afman" },
   cfrAir: { label: "49 CFR 175.78 — aircraft", regulation: "cfr" },
   cfrHighway: { label: "49 CFR 177.848 — highway", regulation: "cfr" },
+  // IATA Table 9.3.A isn't public; 49 CFR 175.78 is the closest public air rule
+  iataAir: { label: "Aircraft (reference: 49 CFR 175.78; verify against IATA Table 9.3.A)", regulation: "iata" },
 };
 
 // ---------- item helpers ----------
@@ -67,7 +69,7 @@ const table = (rows) =>
     Object.entries(rows).map(([r, s]) => [r, Object.fromEntries(s.split(" ").filter(Boolean).map((t) => t.split(":")))])
   );
 
-// ---------- AFMAN Table A18.1 (transcribed from the 2025 edition) ----------
+// ---------- AFMAN Table A18.1 ----------
 
 const ALL_EXPL = "1.1:* 1.3:* 1.4:* 1.5:* 1.6:*";
 const A181 = table({
@@ -458,7 +460,7 @@ function cfrHighway(a, b) {
 
 // ---------- public API ----------
 
-const PAIR_FN = { afman2: afmanChapter2, afman3: afmanChapter3, cfrAir, cfrHighway };
+const PAIR_FN = { afman2: afmanChapter2, afman3: afmanChapter3, cfrAir, cfrHighway, iataAir: cfrAir };
 
 export function checkPair(a, b, mode) {
   return PAIR_FN[mode](a, b);

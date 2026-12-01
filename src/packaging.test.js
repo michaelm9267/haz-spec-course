@@ -31,6 +31,13 @@ describe("packagingPlan", () => {
     expect(plan.quantity.text).toBe("4 L");
   });
 
+  test.each(["UN1760", "UN2733"])("AFMAN A3.1.9 requires PG II packaging for PG III %s", (un) => {
+    const item = find(afman, un, "III");
+    const plan = packagingPlan(item, pkg(item), { regKey: "afman", mode: "airCao" });
+    expect(plan.marks.find((mark) => mark.key === "spec").text).toMatch(/^4G\/Y/);
+    expect(plan.packaging.some((entry) => entry.cite.includes("A3.1.9"))).toBe(true);
+  });
+
   test("gases go in a cylinder with no orientation arrows", () => {
     const item = find(cfr, "UN1066");
     expect(defaultState(item)).toBe("gas");
@@ -236,7 +243,7 @@ describe("packages to the shipper's declaration", () => {
     fireEvent.change(await screen.findByLabelText("Add a material to package"), { target: { value: "UN1090" } });
     fireEvent.click((await screen.findAllByRole("button", { name: /UN1090 ACETONE/ }))[0]);
     const card = await screen.findByRole("region", { name: "UN1090 ACETONE" });
-    fireEvent.change(within(card).getByLabelText("Quantity per inner receptacle"), { target: { value: "1" } });
+    fireEvent.change(within(card).getByLabelText("Quantity per inner packaging"), { target: { value: "1" } });
     fireEvent.change(within(card).getByLabelText(/^Number of packages like this/), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Create DAF Form 7507" }));
 

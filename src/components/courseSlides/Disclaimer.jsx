@@ -11,11 +11,11 @@ const Disclaimer = () => (
         modes of transportation.
       </li>
       <li>
-        <strong>Penalties and Disciplinary Action:</strong> Failure to observe prohibitions and
-        mandatory provisions of AFMAN 24-604 by military personnel is a violation of Article 92,
-        Uniform Code of Military Justice (UCMJ). Violations by civilian employees may result in
-        administrative disciplinary action without regard to otherwise applicable criminal or civil
-        sanctions for violations of related laws.
+        <strong>Penalties and Disciplinary Action.</strong> See the AFMAN 24-604 cover and the
+        applicable attachment for the mandatory paragraphs. The manual identifies Article 92 of
+        the Uniform Code of Military Justice for military personnel in Title 10 status, applicable
+        state military codes for National Guard members in Title 32 status, and administrative
+        disciplinary action for civilian employees.
       </li>
     </ul>
   </div>

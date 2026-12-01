@@ -2,6 +2,7 @@ import React from "react";
 import ClassCard from "../components/ClassCard";
 import { splitList } from "../utils/hazard";
 import { cfrExceptedQuantity, cfrLimitedQuantity, division } from "../utils/quantities";
+import { fedexGround } from "../utils/fedex";
 
 const ECFR = "https://www.ecfr.gov/current/title-49";
 
@@ -15,7 +16,7 @@ const Section173 = ({ value }) =>
     value || "—"
   );
 
-const normaliseItem = (row, id) => {
+export const normaliseItem = (row, id) => {
   const passengerForbidden = row.qtyPassenger === "Forbidden";
   const cargoForbidden = row.qtyCargo === "Forbidden";
   const forbidden = row.hazardClass === "Forbidden";
@@ -108,6 +109,7 @@ const cfr = {
     { label: "Cargo aircraft only limit", value: i.raw.qtyCargo || "—" },
     { label: "Vessel stowage location", value: i.raw.vesselLocation || "—" },
     { label: "Vessel stowage other", value: i.raw.vesselOther || "—" },
+    { label: "FedEx Ground", value: fedexGround(i)?.text || "No restriction listed in the FedEx Ground table" },
   ],
 
   ExtraSections: ({ item }) =>

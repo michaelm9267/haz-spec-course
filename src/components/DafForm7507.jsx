@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import {
   additionalDescription,
+  afmanLimitedQuantityPacking,
   CERTIFICATIONS,
   CFR_MODES,
   classText,
@@ -17,7 +18,7 @@ import {
 // The 49 CFR shipping paper uses the same layout (regKey "cfr"), with what Part 172
 // Subpart C needs instead of the DAF specifics: the mode of transport and origin /
 // destination for ground shipments, the shipping paper or air waybill number (the
-// TCN goes in the shipper's reference box, as on the DAF form), the emergency response information always printed (§ 172.602), the
+// TCN goes in the shipper's reference box, as on the DAF form), the emergency response information printed when asked for (§ 172.602 allows it on or with the paper), the
 // emergency number with the name that identifies its provider (§ 172.604(b)), the
 // § 172.204 certification (plus the air statement by air), and no DAF form number
 // or AFMAN checklist.
@@ -26,6 +27,8 @@ export const FORM_ID = "DAF FORM 7507, 20250131";
 const FOOTER = `${FORM_ID}     PRESCRIBED BY DAFI24-605V2  REPLACES AMC IMT 1033, WHICH IS OBSOLETE`;
 const CFR_FOOTER =
   "HAZARDOUS MATERIALS SHIPPING PAPER     49 CFR PART 172, SUBPART C";
+const IATA_FOOTER = "SHIPPER'S DECLARATION FOR DANGEROUS GOODS     IATA DGR SUBSECTION 8.1 FORMAT";
+const FOOTERS = { afman: FOOTER, cfr: CFR_FOOTER, iata: IATA_FOOTER };
 
 const Lines = ({ text }) =>
   (text || "").split("\n").map((l, i) => (
@@ -99,7 +102,7 @@ const formTotal = (line, item) => {
 /**
  * Extra entries under the proper shipping name. Each of these has its own place on the
  * form instead: NEW in the quantity column, Cargo Aircraft Only in the aircraft
- * limitation box, LTD QTY in the authorization column (and RQ under the UN number).
+ * limitation box, LTD QTY in the authorization column and RQ in the UN number column.
  */
 export const formExtras = (line, item, decl) =>
   additionalDescription(line, item, decl).filter(
@@ -116,18 +119,19 @@ const DeclarationPage = ({
   pages = 1,
   regKey = "afman",
 }) => {
-  const cfr = regKey === "cfr";
-  const air = !cfr || isAir(decl);
+  // IATA keeps its fields like 49 CFR (reference = air waybill, tcn, emergency contact), air only
+  const cfr = regKey !== "afman";
+  const air = regKey !== "cfr" || isAir(decl);
   const cao = decl.mode === "airCao";
-  // 49 CFR: emergency response information must be on or with the shipping paper (§ 172.602)
+  // ERG guides go on the form only when asked for (49 CFR § 172.602 also allows them *with* the paper)
   const handling = [
     decl.additionalInfo,
-    (cfr || decl.ergOnForm) && decl.emergencyInfo,
+    decl.ergOnForm && decl.emergencyInfo,
   ]
     .filter((t) => t && t.trim())
     .join("\n");
   return (
-    <Page className="f7507-decl-page" footer={cfr ? CFR_FOOTER : FOOTER}>
+    <Page className="f7507-decl-page" footer={FOOTERS[regKey] || FOOTER}>
       <table className="f7507">
         <colgroup>
           <col style={{ width: "58%" }} />
@@ -150,12 +154,10 @@ const DeclarationPage = ({
                   <L>PHONE NUMBER:</L>{" "}
                   <span className="f7507-value">{decl.shipperPhone}</span>
                 </span>
-                {!cfr && (
-                  <span>
-                    <L>DSN:</L>{" "}
-                    <span className="f7507-value">{decl.shipperDsn}</span>
-                  </span>
-                )}
+                <span>
+                  <L>DSN:</L>{" "}
+                  <span className="f7507-value">{decl.shipperDsn}</span>
+                </span>
               </div>
             </td>
             <td>
@@ -308,8 +310,9 @@ const DeclarationPage = ({
             {lines.map(({ line, item }, i) => (
               <tr key={i} className="f7507-item">
                 <td>
+                  {!cfr && line.rq && <div>RQ</div>}
                   {item.un}
-                  {line.rq && <div>RQ</div>}
+                  {cfr && line.rq && <div>RQ</div>}
                 </td>
                 <td>
                   {shippingName(line, item)}
@@ -329,7 +332,7 @@ const DeclarationPage = ({
                     </div>
                   )}
                 </td>
-                <td>{line.packing}</td>
+                <td>{!cfr && line.limitedQuantity ? afmanLimitedQuantityPacking : line.packing}</td>
                 <td>
                   {line.authorization}
                   {line.limitedQuantity && <div>LTD QTY</div>}
@@ -381,7 +384,7 @@ const DeclarationPage = ({
           <tr>
             <td rowSpan={3} className="f7507-cert">
               {decl.certification}
-              {cfr && air && <> {CERTIFICATIONS.cfrAir}</>}
+              {regKey === "cfr" && air && <> {CERTIFICATIONS.cfrAir}</>}
             </td>
             <td colSpan={2}>
               <L>NAME/TITLE OF SIGNATORY</L>
@@ -695,7 +698,7 @@ const DafForm7507 = ({ decl, lines, regKey = "afman" }) => {
           regKey={regKey}
         />
       ))}
-      {regKey !== "cfr" && <ChecklistPage />}
+      {regKey === "afman" && <ChecklistPage />}
     </div>
   );
 };

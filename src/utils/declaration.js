@@ -2,10 +2,14 @@
 //
 // AFMAN 24-604: DAF Form 7507, Shipper's Declaration for Dangerous Goods.
 // 49 CFR: shipping papers, Part 172 Subpart C (§§ 172.200–172.205) and § 172.604 emergency response number.
+// IATA DGR: Shipper's Declaration for Dangerous Goods (Subsection 8.1), air only, built from public
+// data (see regulations/iata.jsx): the packing instruction is entered by the shipper.
 
 import { checkLoad } from "./compatibility";
 import { division } from "./quantities";
 import { ergFor, isTollFree } from "./erg";
+import { articleKind } from "./articles";
+import { SERVICE_NAMES, fedexChecks, fedexService } from "./fedex";
 
 export const PACKAGE_TYPES = [
   "Fiberboard box (4G)",
@@ -51,6 +55,9 @@ export const CERTIFICATIONS = {
     "I hereby declare that the contents of this consignment are fully and accurately described above by the proper shipping name, and are classified, packaged, marked, and labeled/placarded, and are in all respects in proper condition for transport according to applicable international and national government regulations.  I declare that all of the applicable air transport requirements have been met.",
   cfr: "This is to certify that the above-named materials are properly classified, described, packaged, marked and labeled, and are in proper condition for transportation according to the applicable regulations of the Department of Transportation.",
   cfrAir: "I declare that all of the applicable air transport requirements have been met.",
+  // IATA DGR 8.1.6.13
+  iata:
+    "I hereby declare that the contents of this consignment are fully and accurately described above by the proper shipping name, and are classified, packaged, marked and labelled/placarded, and are in all respects in proper condition for transport according to applicable international and national governmental regulations. I declare that all of the applicable air transport requirements have been met.",
 };
 
 export const blankDeclaration = (regKey) => ({
@@ -64,7 +71,7 @@ export const blankDeclaration = (regKey) => ({
   tcn: "",
   reference: "",
   date: new Date().toISOString().slice(0, 10),
-  mode: regKey === "afman" ? "airPax" : "highway",
+  mode: regKey === "cfr" ? "highway" : "airPax",
   departure: "",
   destination: "",
   radioactive: false,
@@ -75,22 +82,30 @@ export const blankDeclaration = (regKey) => ({
   emergencyInfo: undefined,
   // DAF Form 7507: print the ERG guide lines under Additional Handling Information
   ergOnForm: false,
-  additionalInfo: "",
+  // FedEx shipment (49 CFR or IATA): check FedEx Ground / Express rules
+  fedex: false,
+  // undefined = filled from the articles' fuel and batteries (AFMAN Key 19.7.1)
+  additionalInfo: undefined,
   signatory: "",
   signatoryTitle: "",
   place: "",
-  certification: CERTIFICATIONS[regKey === "afman" ? "afman" : "cfr"],
+  certification: CERTIFICATIONS[regKey] || CERTIFICATIONS.cfr,
   lines: [],
 });
+
+export const afmanLimitedQuantityPacking = "A19.3";
 
 export const newLine = (item, regKey) => ({
   id: item.id,
   technicalName: "",
   packages: "1",
-  packageType: PACKAGE_TYPES[0],
+  // vehicles, engines, machinery: the item itself is the "type of packing" ("808 Generator")
+  article: Boolean(articleKind(item)),
+  packageType: articleKind(item) ? "" : PACKAGE_TYPES[0],
   quantity: "",
   unit: /\bSOLID\b/i.test(item.name) ? "kg" : "L",
-  packing: regKey === "afman" ? item.raw.PackingPara || "" : item.raw.pkgNonBulk && /^\d/.test(item.raw.pkgNonBulk) ? `§173.${item.raw.pkgNonBulk}` : "",
+  // IATA packing instructions are licensed data: the shipper enters them
+  packing: regKey === "afman" ? item.raw.PackingPara || "" : regKey === "iata" ? "" : item.raw.pkgNonBulk && /^\d/.test(item.raw.pkgNonBulk) ? `§173.${item.raw.pkgNonBulk}` : "",
   authorization: "",
   netExplosive: "",
   rq: false,
@@ -132,12 +147,13 @@ export const totalQuantity = (line) => {
   return p && q ? `${fmt(p * q)} ${line.unit}` : "";
 };
 
-/** "2 Fiberboard box (4G) × 1 L" */
+/** "2 Fiberboard box (4G) × 1 L"; an article (vehicle, generator …): "1 × 808 Generator × 1,200 kg" */
 export const packagesText = (line) => {
   const p = num(line.packages);
   const q = num(line.quantity);
   if (!p) return "";
-  return `${p} ${line.packageType}${q ? ` × ${fmt(q)} ${line.unit}` : ""}`;
+  const qty = q ? ` × ${fmt(q)} ${line.unit}` : "";
+  return line.article ? `${p} × ${line.packageType}${qty}` : `${p} ${line.packageType}${qty}`;
 };
 
 /** 49 CFR basic description in § 172.202 order, with RQ in front (§ 172.203(c)). */
@@ -184,8 +200,13 @@ export function checkDeclaration(decl, items, regKey, substances = [], erg = nul
       "International shipment: a toll-free (1-800) number usually can't be dialled from outside the U.S. Add a 24-hour number that can be reached from every country on the route."
     );
   if (!decl.signatory.trim()) add("error", "Enter the name of the person signing the certification.");
+  if (regKey === "cfr" && lines.length && !decl.ergOnForm)
+    add("warn", "ERG guides aren't printed on the form: keep the emergency response information (e.g. the ERG guide pages) with the shipping paper (§ 172.602).");
 
   const substanceMap = new Map(substances.map((s) => [s.substance.toLowerCase(), s]));
+  // FedEx carrier rules (49 CFR or IATA; AFMAN shipments go on military aircraft)
+  const fedex = regKey !== "afman" && Boolean(decl.fedex);
+  const service = fedexService(regKey, decl.mode);
 
   lines.forEach(({ line, item }, n) => {
     const label = `Line ${n + 1} (${item.un || item.name})`;
@@ -193,21 +214,35 @@ export function checkDeclaration(decl, items, regKey, substances = [], erg = nul
     if (item.airForbidden && (isAir(decl) || regKey === "afman")) add("error", `${label}: forbidden on aircraft.`);
     if (technicalNameRequired(item, regKey) && !line.technicalName.trim())
       add("error", `${label}: a technical name is required in parentheses after the shipping name.`);
-    if (!num(line.packages)) add("error", `${label}: enter the number of packages.`);
+    if (!num(line.packages)) add("error", `${label}: enter the number of ${line.article ? "items" : "packages"}.`);
+    if (line.article && !(line.packageType || "").trim())
+      add("error", `${label}: enter what the item is (e.g. 808 Generator, 6-PAX Truck): it's the type of packing, “1 × 808 Generator × 1,200 kg”.`);
     if (!num(line.quantity)) add("error", `${label}: enter the quantity per package.`);
     if (division(item.hazardClass)?.[0] === "1" && !line.netExplosive) add("warn", `${label}: enter the net explosive weight (NEW) for Class 1.`);
     if (regKey === "afman" && item.cargoOnly && decl.mode === "airPax")
       add("error", `${label}: this entry is limited to cargo aircraft only (special provisions ${item.provisionCodes.filter((c) => /^P[1-4]$/.test(c)).join(", ")}). Select "Cargo aircraft only".`);
 
-    if (regKey === "cfr" && isAir(decl)) {
+    if (regKey === "iata" && !line.packing.trim())
+      add("error", `${label}: enter the IATA packing instruction (e.g. 353, Y341) from the current DGR.`);
+    if (regKey !== "afman" && isAir(decl)) {
       const limitText = decl.mode === "airPax" ? item.raw.qtyPassenger : item.raw.qtyCargo;
       const where = decl.mode === "airPax" ? "passenger aircraft" : "cargo aircraft";
-      if (limitText === "Forbidden") add("error", `${label}: forbidden on ${where} (§ 172.101 column 9).`);
+      const ref = regKey === "iata" ? " (49 CFR reference; check the IATA DGR)" : "";
+      if (limitText === "Forbidden")
+        add("error", `${label}: forbidden on ${where} (§ 172.101 column 9${regKey === "iata" ? "; 49 CFR reference, check the IATA DGR" : ""}).`);
       const limit = parseLimit(limitText);
       const q = num(line.quantity);
       const unit = UNITS[line.unit];
       if (limit && q && unit.dim === limit.dim && q * unit.toBase > limit.value + 1e-9)
-        add("error", `${label}: ${fmt(q)} ${line.unit} per package exceeds the ${where} limit of ${limit.text}.`);
+        add(regKey === "iata" ? "warn" : "error", `${label}: ${fmt(q)} ${line.unit} per package exceeds the ${where} limit of ${limit.text}${ref}.`);
+    }
+
+    if (fedex) {
+      const unit = UNITS[line.unit];
+      const kg = unit?.dim === "mass" && num(line.quantity) ? num(line.quantity) * unit.toBase : undefined;
+      fedexChecks(item, service, { kgPerPackage: kg, limitedQuantity: line.limitedQuantity, waste: line.waste })
+        .filter((c) => service || n === 0) // the "no rail or vessel" warning once, not per line
+        .forEach((c) => add(c.level, service ? `${label}: ${SERVICE_NAMES[service]}: ${c.text}` : c.text));
     }
 
     if (erg && item.un && !ergFor(erg, item))
@@ -218,7 +253,12 @@ export function checkDeclaration(decl, items, regKey, substances = [], erg = nul
       add("warn", `${label}: ${sub.substance} is a listed hazardous substance (RQ ${sub.lbs} lb / ${sub.kg} kg). Mark "RQ" if a package contains at least that amount.`);
   });
 
-  const mode = regKey === "afman" ? "afman2" : decl.mode === "highway" ? "cfrHighway" : isAir(decl) ? "cfrAir" : null;
+  if (fedex && service === "express" && lines.length) {
+    add("warn", "FedEx FX-18: from the U.S., FedEx Express needs the declaration made in FedEx shipping software, recognized shipper software or FedEx-recognized DG vendor software. Use this one to prepare and check the entries.");
+    add("warn", "FedEx FX-08: hand over three copies, at least two with red hatchings in the margins (turn on Red borders), plus one black-and-white copy on each additional package.");
+  }
+
+  const mode = regKey === "afman" ? "afman2" : regKey === "iata" ? "iataAir" : decl.mode === "highway" ? "cfrHighway" : isAir(decl) ? "cfrAir" : null;
   if (mode && lines.length > 1) {
     const { pairs } = checkLoad(lines.map(({ item }, i) => ({ key: i, item })), mode);
     pairs

@@ -11,6 +11,7 @@ import {
   CFR_MODES,
   PACKAGE_TYPES,
   UNITS,
+  afmanLimitedQuantityPacking,
   blankDeclaration,
   checkDeclaration,
   classText,
@@ -19,6 +20,12 @@ import {
   technicalNameRequired,
 } from "../utils/declaration";
 import { division } from "../utils/quantities";
+import { fedexService } from "../utils/fedex";
+import { CONTAINERS } from "../utils/packaging";
+import FedexToggle from "./FedexToggle";
+import AssetPicker from "./AssetPicker";
+import { articleKind, assetType, defaultArticle, fuelOptions, handlingLine } from "../utils/articles";
+import ArticleDetails from "./ArticleDetails";
 import "../Styles/declaration.css";
 
 const OLD_AFMAN_CERTIFICATION = /^I hereby certify that the contents of this consignment .*transport by military aircraft according to AFMAN 24-604/;
@@ -97,13 +104,26 @@ const LineEditor = ({ index, line, item, regKey, ergInfo, onChange, onRemove }) 
         <Field label={`Technical name${needsTech ? " (required)" : ""}`} wide hint={needsTech ? "This entry requires a technical name in parentheses." : undefined}>
           <input value={line.technicalName} onChange={set("technicalName")} placeholder={needsTech ? "e.g. Toluene, Xylene" : "Optional"} />
         </Field>
-        <Field label="No. of packages">
+        <Field label={line.article ? "No. of items" : "No. of packages"}>
           <input type="number" min="1" step="1" value={line.packages} onChange={set("packages")} />
         </Field>
-        <Field label="Package type">
-          <input list="decl-package-types" value={line.packageType} onChange={set("packageType")} />
-        </Field>
-        <Field label="Quantity per package">
+        {line.article ? (
+          <div className="decl-field">
+            <span>Item</span>
+            <AssetPicker
+              value={line.packageType}
+              prefer={assetType(articleKind(item))}
+              placeholder="e.g. 808 Generator — type to search"
+              onChange={(packageType) => onChange({ ...line, packageType })}
+            />
+            <small>What it is: 1 × 808 Generator × 1,200 kg.</small>
+          </div>
+        ) : (
+          <Field label="Package type">
+            <input list="decl-package-types" value={line.packageType} onChange={set("packageType")} />
+          </Field>
+        )}
+        <Field label={line.article ? "Weight of each item" : "Quantity per package"}>
           <div className="calc-input-row">
             <input type="number" min="0" step="any" value={line.quantity} onChange={set("quantity")} />
             <select value={line.unit} onChange={set("unit")} aria-label="Unit">
@@ -115,16 +135,36 @@ const LineEditor = ({ index, line, item, regKey, ergInfo, onChange, onRemove }) 
             </select>
           </div>
         </Field>
-        <Field label={regKey === "afman" ? "Packing paragraph" : "Packaging section"}>
-          <input value={line.packing} onChange={set("packing")} />
+        <Field
+          label={regKey === "afman" ? "Packing paragraph" : regKey === "iata" ? "Packing instruction (required)" : "Packaging section"}
+          hint={regKey === "iata" ? "From the current IATA DGR, e.g. 353 or Y341 (not included in HazRef)." : undefined}
+        >
+          <input
+            value={regKey === "afman" && line.limitedQuantity ? afmanLimitedQuantityPacking : line.packing}
+            readOnly={regKey === "afman" && line.limitedQuantity}
+            onChange={set("packing")}
+            placeholder={regKey === "iata" ? "e.g. 353" : undefined}
+          />
         </Field>
-        <Field label="Authorization" hint={regKey === "afman" ? "e.g. special provision, CAA/waiver, DOT-SP" : "e.g. DOT-SP 12345, approval"}>
+        <Field
+          label="Authorization"
+          hint={regKey === "afman" ? "e.g. special provision, CAA/waiver, DOT-SP" : regKey === "iata" ? "e.g. special provision A1, state approval" : "e.g. DOT-SP 12345, approval"}
+        >
           <input value={line.authorization} onChange={set("authorization")} />
         </Field>
         {explosive && (
           <Field label="Net explosive weight (kg)">
             <input type="number" min="0" step="any" value={line.netExplosive} onChange={set("netExplosive")} />
           </Field>
+        )}
+        {line.article && (
+          <ArticleDetails
+            kind={articleKind(item)}
+            value={{ ...defaultArticle(item), ...line.details, description: line.packageType }}
+            onChange={(d) => onChange({ ...line, details: d })}
+            showFuelLevel
+            fuelLevels={fuelOptions(item)}
+          />
         )}
       </div>
       <div className="decl-checks">
@@ -193,7 +233,21 @@ const ShippersDeclaration = () => {
         : { phone: "", contact: "" }),
     [decl.lines, decl.international, data]
   );
-  const resolved = { ...decl, emergencyPhone: decl.emergencyPhone || auto.phone, emergencyContact: decl.emergencyContact || auto.contact };
+  // Additional Handling Information follows the articles' fuel and batteries until the user edits it
+  const autoHandling = data
+    ? decl.lines
+        .filter((l) => l.article && data.items[l.id])
+        .map((l) => handlingLine(articleKind(data.items[l.id]), { ...defaultArticle(data.items[l.id]), ...l.details, description: l.packageType }))
+        .filter(Boolean)
+        .join("\n")
+    : "";
+  const additionalInfo = decl.additionalInfo ?? autoHandling;
+  const resolved = {
+    ...decl,
+    additionalInfo,
+    emergencyPhone: decl.emergencyPhone || auto.phone,
+    emergencyContact: decl.emergencyContact || auto.contact,
+  };
   const issues = useMemo(
     () => (data ? checkDeclaration(resolved, data.items, key, data.substances, erg) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -229,6 +283,7 @@ const ShippersDeclaration = () => {
   const setLines = (lines) => setDecl({ ...decl, lines });
   const errors = issues.filter((i) => i.level === "error");
   const isAfman = key === "afman";
+  const isIata = key === "iata";
   const reset = () => {
     if (window.confirm("Clear the whole form?")) {
       setDecl(blankDeclaration(key));
@@ -244,6 +299,8 @@ const ShippersDeclaration = () => {
           <p className="compat-intro">
             {isAfman
               ? "Fill in the shipment and add each hazardous material to build a DAF Form 7507 (Shipper's Declaration for Dangerous Goods) for AFMAN 24-604."
+              : isIata
+              ? "Fill in the shipment and add each hazardous material to build a Shipper's Declaration for Dangerous Goods in the IATA DGR format (Subsection 8.1). Enter each packing instruction from your current DGR, and check every entry against it before signing."
               : "Fill in the shipment and add each hazardous material to build a 49 CFR shipping paper (§§ 172.200–172.205)."}{" "}
             Switch regulation in the header. Your draft is kept in this browser.
           </p>
@@ -256,8 +313,8 @@ const ShippersDeclaration = () => {
       {imported !== null && (
         <p className="note decl-imported no-print" role="status">
           Filled in from the <Link to="/packaging">Packaging guide</Link>: {imported} material{imported === 1 ? "" : "s"} with
-          their packaging, quantities, {isAfman ? "packing paragraphs" : "packaging sections"} and the{" "}
-          {isAfman ? "aircraft" : "mode"}, plus the ERG emergency information and phone number. Add what's still missing
+          their packaging, quantities, {isAfman ? "packing paragraphs" : isIata ? "limited quantities" : "packaging sections"} and the{" "}
+          {isAfman || isIata ? "aircraft" : "mode"}, plus the ERG emergency information and phone number. Add what's still missing
           (see Checks), then Regenerate.
         </p>
       )}
@@ -287,7 +344,7 @@ const ShippersDeclaration = () => {
               onPick={(a) => setDecl({ ...decl, consignee: formatAddress(a), international: decl.international || a.overseas })}
             />
           </div>
-          {isAfman ? (
+          {isAfman || isIata ? (
             <Field label="Aircraft">
               <select value={decl.mode} onChange={set("mode")}>
                 <option value="airPax">Passenger and cargo aircraft</option>
@@ -308,15 +365,13 @@ const ShippersDeclaration = () => {
           <Field label="Shipper phone number">
             <input type="tel" value={decl.shipperPhone || ""} onChange={set("shipperPhone")} />
           </Field>
+          <Field label="Shipper DSN">
+            <input type="tel" value={decl.shipperDsn || ""} onChange={set("shipperDsn")} />
+          </Field>
           {isAfman && (
-            <>
-              <Field label="Shipper DSN">
-                <input type="tel" value={decl.shipperDsn || ""} onChange={set("shipperDsn")} />
-              </Field>
-              <Field label="Air waybill no.">
-                <input value={decl.airWaybill || ""} onChange={set("airWaybill")} />
-              </Field>
-            </>
+            <Field label="Air waybill no.">
+              <input value={decl.airWaybill || ""} onChange={set("airWaybill")} />
+            </Field>
           )}
           <Field label={isAfman ? "Transportation control number (TCN)" : isAir(decl) ? "Air waybill no." : "Shipping paper / BOL no."}>
             <input value={decl.reference} onChange={set("reference")} />
@@ -341,6 +396,7 @@ const ShippersDeclaration = () => {
           <label className="decl-checkbox" title="Origin or destination outside the U.S. Picking an overseas DoDAAC ticks this.">
             <input type="checkbox" checked={!!decl.international} onChange={set("international")} /> International shipment
           </label>
+          {!isAfman && <FedexToggle checked={!!decl.fedex} onChange={set("fedex")} service={fedexService(key, decl.mode)} />}
         </div>
       </section>
 
@@ -353,7 +409,7 @@ const ShippersDeclaration = () => {
           label="Add a hazardous material"
         />
         <datalist id="decl-package-types">
-          {PACKAGE_TYPES.map((p) => (
+          {[...new Set([...PACKAGE_TYPES, ...Object.values(CONTAINERS).map((c) => c.declarationType)])].map((p) => (
             <option key={p} value={p} />
           ))}
         </datalist>
@@ -397,12 +453,12 @@ const ShippersDeclaration = () => {
             <input type="tel" value={resolved.emergencyPhone} onChange={set("emergencyPhone")} />
           </Field>
           <Field
-            label={isAfman ? "Emergency contact / agency" : "Contract or offeror name (§ 172.604(b))"}
+            label="Emergency contact / agency"
             hint={
               decl.emergencyContact
                 ? "Entered by you. Clear it to use the ERG agency."
-                : !isAfman && auto.contact
-                ? "For DoD shipments. For other shipments enter your registered emergency response provider."
+                : key === "cfr"
+                ? "Printed with the number to identify its provider (§ 172.604(b)). For non-DoD shipments enter your registered emergency response provider."
                 : undefined
             }
           >
@@ -424,12 +480,13 @@ const ShippersDeclaration = () => {
               onChange={set("emergencyInfo")}
             />
           </Field>
-          {isAfman && (
-            <label className="decl-checkbox wide">
-              <input type="checkbox" checked={!!decl.ergOnForm} onChange={set("ergOnForm")} /> Print ERG guides on the form
-              (under Additional Handling Information)
-            </label>
-          )}
+          <label
+            className="decl-checkbox wide"
+            title={key !== "cfr" ? undefined : "49 CFR § 172.602: emergency response information must be on or with the shipping paper."}
+          >
+            <input type="checkbox" checked={!!decl.ergOnForm} onChange={set("ergOnForm")} /> Print ERG guides on the form
+            (under Additional Handling Information)
+          </label>
           {decl.emergencyInfo !== undefined && (
             <div className="decl-field wide">
               <button type="button" className="decl-secondary" onClick={() => setDecl({ ...decl, emergencyInfo: undefined })}>
@@ -437,9 +494,32 @@ const ShippersDeclaration = () => {
               </button>
             </div>
           )}
-          <Field label="Additional handling information" wide>
-            <textarea rows={2} value={decl.additionalInfo} onChange={set("additionalInfo")} />
+          <Field
+            label="Additional handling information"
+            wide
+            hint={
+              decl.additionalInfo === undefined
+                ? autoHandling
+                  ? key === "afman"
+                    ? "Filled in from each vehicle's or equipment's fuel and batteries, as AFMAN 24-604 Key 19.7.1 requires. Edit to override."
+                    : "Filled in from each vehicle's or equipment's fuel and batteries. § 173.220 doesn't require it by name; keep it if your carrier wants it, or edit it. Edit to override."
+                  : "Vehicles and equipment fill this in from their fuel and batteries."
+                : "Edited by you. Use “Fill from items” to rebuild it from the vehicles and equipment."
+            }
+          >
+            <textarea
+              rows={Math.max(2, (additionalInfo || "").split("\n").length)}
+              value={additionalInfo || ""}
+              onChange={set("additionalInfo")}
+            />
           </Field>
+          {decl.additionalInfo !== undefined && autoHandling && (
+            <div className="decl-field wide">
+              <button type="button" className="decl-secondary" onClick={() => setDecl({ ...decl, additionalInfo: undefined })}>
+                Fill from items
+              </button>
+            </div>
+          )}
           <Field label="Name of signatory">
             <input value={decl.signatory} onChange={set("signatory")} />
           </Field>
@@ -455,6 +535,8 @@ const ShippersDeclaration = () => {
             hint={
               isAfman
                 ? "As printed on DAF Form 7507 (20250131)."
+                : isIata
+                ? "IATA DGR 8.1.6.13 wording."
                 : isAir(decl)
                 ? "§ 172.204(a). The air statement of § 172.204(c)(2) is added automatically."
                 : "§ 172.204(a)(1)."
