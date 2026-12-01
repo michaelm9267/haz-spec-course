@@ -238,7 +238,7 @@ describe("emergency contacts: dual hazards and international shipments", () => {
     expect(checkDeclaration({ ...decl, international: false }, A.items, "afman").some((x) => /toll-free/.test(x.text))).toBe(false);
   });
 
-  test("ticking International shipment switches the Army number to +1 form", async () => {
+  test("ticking International shipment keeps the CONUS number and adds the Army +1 number as the international one", async () => {
     window.location.hash = "#/declaration";
     render(<App />);
     await act(() => loadRegulation("afman"));
@@ -248,7 +248,8 @@ describe("emergency contacts: dual hazards and international shipments", () => {
     const phone = screen.getByLabelText(/^24-hour emergency response telephone/);
     expect(phone.value).toBe("703-695-4695/4696");
     fireEvent.click(screen.getByLabelText(/International shipment/));
-    expect(phone.value).toBe("+1-703-695-4695/4696 (collect calls accepted)");
+    expect(phone.value).toBe("703-695-4695/4696");
+    expect(screen.getByLabelText(/^International emergency telephone/).value).toBe("+1-703-695-4695/4696 (collect calls accepted)");
   });
 });
 
@@ -423,5 +424,158 @@ describe("49 CFR shipping paper in the DAF Form 7507 layout", () => {
     expect(container.querySelector(".f7507-choice.deleted").textContent).toMatch(/PASSENGER AND/);
     expect(text).toContain(CERTIFICATIONS.cfrAir);
     expect(text).toMatch(/HANDED TO THE OPERATOR/);
+  });
+});
+
+describe("shipper defaults and the emergency number dropdown", () => {
+  const { DEFAULT_SHIPPER, withShipperDefaults } = require("./utils/declaration");
+  const { loadDraft } = require("./components/ShippersDeclaration");
+
+  test("a new declaration: FA5030 shipper, phone, DSN; EDF departure on AFMAN only", () => {
+    const a = blankDeclaration("afman");
+    expect(a).toMatchObject({ shipper: DEFAULT_SHIPPER.shipper, shipperPhone: "(907) 552-2131", shipperDsn: "317-552-2131", departure: "EDF" });
+    expect(a.shipper).toMatch(/^FA5030 773 LRS LGRT\n5257 FINLETTER AVE\nJBER, AK 99506$/);
+    expect(blankDeclaration("cfr").departure).toBe("");
+    expect(blankDeclaration("iata").departure).toBe("");
+    expect(blankDeclaration("cfr").shipperDsn).toBe("317-552-2131");
+  });
+
+  test("a saved draft keeps what was entered and its materials; only empty shipper fields are filled", () => {
+    const item = { id: 3, un: "UN1090", name: "Acetone", raw: {} };
+    localStorage.setItem(
+      "hazref.declaration.afman",
+      JSON.stringify({ ...blankDeclaration("afman"), shipper: "My unit", shipperPhone: "", shipperDsn: "", departure: "", lines: [newLine(item, "afman")] })
+    );
+    const d = loadDraft("afman");
+    expect(d).toMatchObject({ shipper: "My unit", shipperPhone: "(907) 552-2131", shipperDsn: "317-552-2131", departure: "EDF" });
+    expect(d.lines).toHaveLength(1);
+    expect(withShipperDefaults({ departure: "" }, "cfr").departure).toBe("");
+  });
+
+  test("the emergency number dropdown fills the phone and contact; Automatic clears them; Other keeps the field empty", async () => {
+    await act(() => loadRegulation("afman"));
+    window.location.hash = "#/declaration";
+    render(<App />);
+    await act(() => loadRegulation("afman"));
+    const pick = screen.getByRole("combobox", { name: "Choose a 24-hour emergency number" });
+    expect(pick).toHaveValue("auto");
+    const phone = () => screen.getByLabelText(/^24-hour emergency response telephone/);
+    const contact = () => screen.getByLabelText(/^Emergency contact \/ agency/);
+
+    fireEvent.change(pick, { target: { value: "chemtrec" } });
+    expect(phone()).toHaveValue("1-800-424-9300");
+    expect(contact()).toHaveValue("CHEMTREC");
+    expect(screen.getByText(/registered with this provider/)).toBeInTheDocument();
+
+    fireEvent.change(pick, { target: { value: "armyIntl" } });
+    expect(phone()).toHaveValue("+1-703-695-4695/4696 (collect calls accepted)");
+
+    fireEvent.change(pick, { target: { value: "other" } });
+    expect(pick).toHaveValue("other");
+    expect(phone().value.trim()).toBe(""); // nothing put in the field
+    fireEvent.change(phone(), { target: { value: "555-0100" } });
+    expect(pick).toHaveValue("other");
+
+    fireEvent.change(pick, { target: { value: "auto" } });
+    expect(pick).toHaveValue("auto");
+  });
+});
+
+describe("international shipments: CONUS and international emergency numbers", () => {
+  const { emergencyLine } = require("./components/DafForm7507");
+  const d = { emergencyPhone: "1-800-851-8061", emergencyContact: "Defense Logistics Agency (DoD)", emergencyPhoneIntl: "+1-703-527-3887", emergencyContactIntl: "CHEMTREC" };
+
+  test("both numbers print: numbers only on the DAF form, with providers on 49 CFR / IATA", () => {
+    expect(emergencyLine({ ...d, international: true }, false)).toBe("1-800-851-8061; INTL +1-703-527-3887");
+    expect(emergencyLine({ ...d, international: true }, true)).toBe("1-800-851-8061 (Defense Logistics Agency (DoD)); International: +1-703-527-3887 (CHEMTREC)");
+    expect(emergencyLine({ ...d, international: false }, false)).toBe("1-800-851-8061"); // domestic: CONUS only
+  });
+
+  test("the toll-free warning goes away once there's an international number", () => {
+    const { checkDeclaration } = require("./utils/declaration");
+    const base = { ...blankDeclaration("afman"), shipper: "S", consignee: "C", signatory: "J", international: true, emergencyPhone: "1-800-851-8061", lines: [] };
+    expect(checkDeclaration(base, [], "afman").some((x) => /toll-free/.test(x.text))).toBe(true);
+    expect(checkDeclaration({ ...base, emergencyPhoneIntl: "+1-703-527-3887" }, [], "afman").some((x) => /toll-free/.test(x.text))).toBe(false);
+  });
+
+  test("on the page: the international dropdown appears for international shipments and fills its own fields", async () => {
+    window.location.hash = "#/declaration";
+    render(<App />);
+    await act(() => loadRegulation("afman"));
+    expect(screen.queryByRole("combobox", { name: "Choose the international 24-hour emergency number" })).toBeNull();
+    fireEvent.click(screen.getByLabelText(/International shipment/));
+    const intl = screen.getByRole("combobox", { name: "Choose the international 24-hour emergency number" });
+    fireEvent.change(intl, { target: { value: "chemtrecIntl" } });
+    expect(screen.getByLabelText(/^International emergency telephone/)).toHaveValue("+1-703-527-3887");
+    expect(screen.getByLabelText(/^International contact/)).toHaveValue("CHEMTREC");
+    // the CONUS dropdown is still there, labelled as such
+    expect(screen.getByRole("combobox", { name: "Choose the CONUS 24-hour emergency number" })).toBeInTheDocument();
+  });
+});
+
+describe("printing from a phone: the form is laid out at letter width", () => {
+  const { enterPrintLayout, exitPrintLayout, watchPrinting, PAGE_WIDTH_PX } = require("./utils/printFit");
+  let meta;
+  beforeEach(() => {
+    meta = document.createElement("meta");
+    meta.name = "viewport";
+    meta.content = "width=device-width, initial-scale=1";
+    document.head.appendChild(meta);
+  });
+  afterEach(() => meta.remove());
+
+  test("switches the viewport to 8.5 in for printing and puts it back", () => {
+    enterPrintLayout();
+    expect(meta.content).toBe(`width=${PAGE_WIDTH_PX}, initial-scale=1`);
+    expect(document.documentElement).toHaveClass("printing");
+    enterPrintLayout(); // twice doesn't lose the original
+    exitPrintLayout();
+    expect(meta.content).toBe("width=device-width, initial-scale=1");
+    expect(document.documentElement).not.toHaveClass("printing");
+  });
+
+  test("the browser's own print (beforeprint / afterprint) does the same", () => {
+    const stop = watchPrinting();
+    window.dispatchEvent(new Event("beforeprint"));
+    expect(meta.content).toMatch(/^width=816/);
+    window.dispatchEvent(new Event("afterprint"));
+    expect(meta.content).toBe("width=device-width, initial-scale=1");
+    stop();
+  });
+});
+
+describe("international default numbers (AFMAN 24-604 A17.2.9)", () => {
+  const { intlEmergencyContact } = require("./utils/erg");
+  const { emergencyLine } = require("./components/DafForm7507");
+  const flammable = { hazardClass: "3", un: "UN1090" };
+  const explosive = { hazardClass: "1.4S", un: "UN0012" };
+
+  test("all other hazardous materials: the DoD Emergency Response Hotline's international line", () => {
+    expect(intlEmergencyContact([flammable])).toEqual({ phone: "+1-804-279-3131 (collect)", contact: "DoD Emergency Response Hotline" });
+  });
+
+  test("explosives: the Army Operations Center; both when the load has both", () => {
+    expect(intlEmergencyContact([explosive]).phone).toBe("+1-703-695-4695/4696 (collect calls accepted)");
+    const both = intlEmergencyContact([explosive, flammable]);
+    expect(both.phone).toMatch(/^\+1-703-695-4695\/4696 \(explosives\/ammunition.*; \+1-804-279-3131 \(all other hazardous materials, collect\)$/);
+    expect(intlEmergencyContact([])).toEqual({ phone: "", contact: "" });
+  });
+
+  test("printed on the DAF form after the domestic number, numbers only", () => {
+    expect(emergencyLine({ international: true, emergencyPhone: "1-800-851-8061", emergencyPhoneIntl: "+1-804-279-3131 (collect)" }, false)).toBe(
+      "1-800-851-8061; INTL +1-804-279-3131"
+    );
+  });
+
+  test("on the page: an international AFMAN shipment fills +1-804-279-3131 automatically", async () => {
+    window.location.hash = "#/declaration";
+    render(<App />);
+    await act(() => loadRegulation("afman"));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Add a hazardous material" }), { target: { value: "1090" } });
+    fireEvent.click(await screen.findByRole("button", { name: /UN1090/ }));
+    fireEvent.click(screen.getByLabelText(/International shipment/));
+    expect(screen.getByLabelText(/^24-hour emergency response telephone/)).toHaveValue("1-800-851-8061");
+    expect(screen.getByLabelText(/^International emergency telephone/)).toHaveValue("+1-804-279-3131 (collect)");
+    expect(screen.getByLabelText(/^International contact/)).toHaveValue("DoD Emergency Response Hotline");
   });
 });

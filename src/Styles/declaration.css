@@ -355,6 +355,9 @@
    so the boxes land in the same place on plain paper and on pre-printed red-bordered
    stock: turning "Red borders" off only stops the stripes printing. */
 .f7507-page {
+  /* iPhone Safari enlarges "small" text on narrow screens and in print, which breaks the form */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   --f7507-stripe: 0.14in;
   position: relative;
   display: flex;
@@ -715,21 +718,34 @@
     margin: 0;
   }
 
-  .decl-doc.doc-afman,
-  .decl-doc.doc-cfr {
-    padding: 0;
+  /* every regulation's form (AFMAN, 49 CFR, IATA) */
+  .decl-doc {
+    padding: 0 !important;
     background: #fff;
   }
 
   .f7507-fit {
     zoom: 1 !important;
+    transform: none !important;
+    width: 8.5in;
+  }
+
+  /* one form page per sheet, at its real size, whatever the screen was */
+  html,
+  body {
+    min-width: 8.5in;
   }
 
   .f7507-page {
+    width: 8.5in !important;
     margin: 0;
     height: 10.98in; /* a hair under 11in so rounding never spills a page */
     box-shadow: none;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
     break-after: page;
+    page-break-after: always;
   }
 
   .main {
@@ -738,6 +754,7 @@
 
   .f7507-page:last-child {
     break-after: auto;
+    page-break-after: auto;
   }
 }
 
@@ -887,4 +904,65 @@
 }
 .cell-counter-warn {
   color: var(--danger-text);
+}
+
+/* searchable DoDAAC dropdown */
+.dodaac-input {
+  position: relative;
+}
+.dodaac-input input {
+  padding-right: 36px;
+}
+.dodaac-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.dodaac-results {
+  max-height: 360px;
+}
+.dodaac-option {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.dodaac-option.active {
+  background: var(--surface-alt);
+}
+.dodaac-option .cls {
+  flex: 0 0 auto;
+  font-family: monospace;
+  font-weight: 700;
+}
+.dodaac-option-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dodaac-option-name small {
+  color: var(--text-muted);
+}
+.dodaac-option mark {
+  background: #fff1a8;
+  color: inherit;
+  padding: 0;
+}
+
+/* international shipments: the second emergency number */
+.decl-intl-emergency {
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+.decl-intl-emergency > .decl-fields {
+  margin-top: 8px;
 }

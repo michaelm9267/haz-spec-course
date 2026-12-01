@@ -65,6 +65,20 @@ const formatDate = (iso) => {
     : iso || "";
 };
 
+/**
+ * The emergency number(s) as printed. International shipments add the number reachable from
+ * abroad after the CONUS one. The DAF form takes numbers only; 49 CFR / IATA name the provider.
+ */
+export const emergencyLine = (decl, named) => {
+  const intl = decl.international && decl.emergencyPhoneIntl;
+  if (!named) return [phoneNumbers(decl.emergencyPhone), intl && `INTL ${phoneNumbers(decl.emergencyPhoneIntl)}`].filter(Boolean).join("; ");
+  const one = (p, c) => `${p}${c ? ` (${c})` : ""}`;
+  return [
+    one(decl.emergencyPhone, decl.emergencyContact),
+    intl && `International: ${one(decl.emergencyPhoneIntl, decl.emergencyContactIntl)}`,
+  ].filter(Boolean).join("; ");
+};
+
 /** The form's emergency line takes numbers only: "(explosives/ammunition, …)" labels are dropped. */
 export const phoneNumbers = (phone) =>
   (phone || "")
@@ -358,16 +372,7 @@ const DeclarationPage = ({
               </div>
               <div className="f7507-emergency">
                 <L>EMERGENCY TELEPHONE NUMBER:</L>{" "}
-                <span className="f7507-value">
-                  {cfr ? (
-                    <>
-                      {decl.emergencyPhone}
-                      {decl.emergencyContact && ` (${decl.emergencyContact})`}
-                    </>
-                  ) : (
-                    phoneNumbers(decl.emergencyPhone)
-                  )}
-                </span>
+                <span className="f7507-value">{emergencyLine(decl, cfr)}</span>
               </div>
             </td>
           </tr>

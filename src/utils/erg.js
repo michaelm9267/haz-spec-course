@@ -112,6 +112,34 @@ export const hasExplosiveSubsidiary = (item) => (item?.subsidiaryHazards || []).
 
 /** The Army number accepts collect calls, so it can be given in international form. */
 const ARMY_INTL = "+1-703-695-4695/4696 (collect calls accepted)";
+// AFMAN 24-604 A17.2.9.3.2: DoD Emergency Response Hotline, international (all hazardous
+// materials other than Class 1)
+const DOD_HOTLINE_INTL = "+1-804-279-3131 (collect)";
+
+/**
+ * 24-hour emergency response numbers to choose from on the declaration.
+ * DoD numbers from the ERG; commercial providers need a contract or registration —
+ * the shipper must be registered with the provider whose number goes on the paper
+ * (49 CFR 172.604(b)).
+ */
+export const EMERGENCY_NUMBERS = [
+  { group: "DoD (ERG)", id: "dla", phone: DOD_EMERGENCY.other.phone, contact: "Defense Logistics Agency (DoD)", note: "All hazardous materials other than explosives/ammunition. U.S. toll-free." },
+  { group: "DoD (ERG)", id: "army", phone: DOD_EMERGENCY.explosives.phone, contact: "U.S. Army Operations Center (DoD)", note: "Explosives and ammunition." },
+  { group: "DoD (ERG)", id: "armyIntl", phone: ARMY_INTL, contact: "U.S. Army Operations Center (DoD)", note: "Explosives and ammunition, from outside the U.S." },
+  { group: "DoD (ERG)", id: "dodHotlineIntl", phone: DOD_HOTLINE_INTL, contact: "DoD Emergency Response Hotline", note: "All hazardous materials other than Class 1, from outside the U.S. (AFMAN 24-604 A17.2.9.3.2)." },
+  { group: "DoD (ERG)", id: "armyDsn", phone: "DSN 312-225-4695/4696", contact: "U.S. Army Operations Center (DoD)", note: "Class 1 and Army radioactive material, by DSN; ask for the Watch Desk (A17.2.9.1)." },
+  { group: "DoD radioactive material (AFMAN A17.2.9.2)", id: "radAf", phone: "+1-202-767-4011 (collect)", contact: "Air Force (radioactive material)", note: "Air Force radioactive material." },
+  { group: "DoD radioactive material (AFMAN A17.2.9.2)", id: "radNavy", phone: "+1-757-887-4692", contact: "Navy / Marine Corps (radioactive material)", note: "Navy / Marine Corps radioactive material; DSN 312-953-4692." },
+  { group: "DoD radioactive material (AFMAN A17.2.9.2)", id: "radDla", phone: "+1-717-770-5283 (collect)", contact: "DLA (radioactive material)", note: "DLA radioactive material." },
+  { group: "Commercial 24-hour providers (registration required)", id: "chemtrec", phone: "1-800-424-9300", contact: "CHEMTREC", note: "U.S. and Canada." },
+  { group: "Commercial 24-hour providers (registration required)", id: "chemtrecIntl", phone: "+1-703-527-3887", contact: "CHEMTREC", note: "International (collect calls accepted)." },
+  { group: "Commercial 24-hour providers (registration required)", id: "infotrac", phone: "1-800-535-5053", contact: "INFOTRAC", note: "U.S. and Canada." },
+  { group: "Commercial 24-hour providers (registration required)", id: "infotracIntl", phone: "+1-352-323-3500", contact: "INFOTRAC", note: "International." },
+  { group: "Commercial 24-hour providers (registration required)", id: "chemtel", phone: "1-800-255-3924", contact: "CHEMTEL", note: "U.S. and Canada." },
+  { group: "Commercial 24-hour providers (registration required)", id: "chemtelIntl", phone: "+1-813-248-0585", contact: "CHEMTEL", note: "International." },
+  { group: "Commercial 24-hour providers (registration required)", id: "3e", phone: "1-800-451-8346", contact: "3E (Verisk 3E)", note: "U.S. and Canada." },
+  { group: "Commercial 24-hour providers (registration required)", id: "3eIntl", phone: "+1-760-602-8703", contact: "3E (Verisk 3E)", note: "International." },
+];
 const TOLL_FREE = /(^|[^\d])1-?8(00|88|77|66|55|44|33)-/;
 export const isTollFree = (phone) => TOLL_FREE.test(phone || "");
 
@@ -122,6 +150,25 @@ export const isTollFree = (phone) => TOLL_FREE.test(phone || "");
  * subsidiary hazard, involves both. Empty strings for no materials.
  * With `international`, the Army number is given in +1 form.
  */
+/**
+ * The DoD numbers reachable from outside the U.S. for the materials (AFMAN 24-604 A17.2.9):
+ * the Army Operations Center for Class 1 (+1-703-695-4695/4696, collect) and the DoD
+ * Emergency Response Hotline's international line for all other hazardous materials
+ * (+1-804-279-3131, collect); both, labelled, when the load has both.
+ */
+export function intlEmergencyContact(items) {
+  const explosive = items.some((i) => isExplosive(i) || hasExplosiveSubsidiary(i));
+  const other = items.some((i) => !isExplosive(i));
+  if (explosive && other)
+    return {
+      phone: "+1-703-695-4695/4696 (explosives/ammunition, collect calls accepted); +1-804-279-3131 (all other hazardous materials, collect)",
+      contact: "U.S. Army Operations Center (explosives/ammunition); DoD Emergency Response Hotline (all other hazardous materials)",
+    };
+  if (explosive) return { phone: ARMY_INTL, contact: "U.S. Army Operations Center (DoD)" };
+  if (other) return { phone: DOD_HOTLINE_INTL, contact: "DoD Emergency Response Hotline" };
+  return { phone: "", contact: "" };
+}
+
 export function emergencyContacts(items, { international = false } = {}) {
   const explosive = items.some((i) => isExplosive(i) || hasExplosiveSubsidiary(i));
   const other = items.some((i) => !isExplosive(i));

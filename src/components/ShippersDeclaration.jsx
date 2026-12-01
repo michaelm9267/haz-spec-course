@@ -5,7 +5,8 @@ import ItemPicker from "./ItemPicker";
 import DodaacPicker from "./DodaacPicker";
 import { formatAddress } from "../utils/dodaac";
 import DafForm7507 from "./DafForm7507";
-import { emergencyContacts, ergFor, ergText, loadErg } from "../utils/erg";
+import { EMERGENCY_NUMBERS, emergencyContacts, ergFor, ergText, intlEmergencyContact, loadErg } from "../utils/erg";
+import { printLetter, watchPrinting } from "../utils/printFit";
 import {
   CERTIFICATIONS,
   CFR_MODES,
@@ -13,6 +14,7 @@ import {
   UNITS,
   afmanLimitedQuantityPacking,
   blankDeclaration,
+  withShipperDefaults,
   checkDeclaration,
   classText,
   isAir,
@@ -36,7 +38,8 @@ export const loadDraft = (reg) => {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY(reg)));
     if (saved && Array.isArray(saved.lines)) {
-      const decl = { ...blankDeclaration(reg), ...saved };
+      // saved drafts keep what was entered; empty shipper fields get the defaults
+      const decl = withShipperDefaults({ ...blankDeclaration(reg), ...saved }, reg);
       // Drafts saved with the old DD Form 1387-2 wording get the DAF Form 7507 certification.
       if (reg === "afman" && OLD_AFMAN_CERTIFICATION.test(decl.certification)) decl.certification = CERTIFICATIONS.afman;
       return decl;
@@ -182,6 +185,68 @@ const LineEditor = ({ index, line, item, regKey, ergInfo, onChange, onRemove }) 
   );
 };
 
+// ---------- 24-hour emergency number ----------
+
+const EMERGENCY_GROUPS = [...new Set(EMERGENCY_NUMBERS.map((n) => n.group))];
+
+/**
+ * Dropdown of every 24-hour emergency number: automatic (the ERG DoD number for the
+ * materials), the DoD numbers, and the commercial providers. Choosing one fills the phone
+ * and the contact; the fields below stay editable for any other number.
+ */
+const EmergencyNumberSelect = ({ phone, auto, onChange, label = "Choose a 24-hour emergency number", inputId = "decl-emergency-phone", autoEmpty }) => {
+  // "Other" is remembered here, so choosing it doesn't have to put anything in the phone field
+  const [other, setOther] = useState(false);
+  const listed = EMERGENCY_NUMBERS.find((n) => n.phone === phone)?.id;
+  const current = listed || (phone || other ? "other" : "auto");
+  const chosen = EMERGENCY_NUMBERS.find((n) => n.id === current);
+  return (
+    <Field
+      label={label}
+      wide
+      hint={
+        current === "auto"
+          ? auto.phone
+            ? `Automatic: ${auto.phone} — the ERG DoD number for these materials.`
+            : autoEmpty || "Automatic: the ERG DoD number, once you add materials."
+          : current === "other"
+          ? "A number you typed below."
+          : `${chosen.contact}: ${chosen.note}${/Commercial/.test(chosen.group) ? " Only use it if your organization is registered with this provider (49 CFR 172.604(b))." : ""}`
+      }
+    >
+      <select
+        value={current}
+        aria-label={label}
+        onChange={(e) => {
+          const v = e.target.value;
+          setOther(v === "other");
+          if (v === "auto") onChange("", "");
+          else if (v === "other") {
+            if (listed) onChange("", "");
+            setTimeout(() => document.getElementById(inputId)?.focus(), 0);
+          } else {
+            const n = EMERGENCY_NUMBERS.find((x) => x.id === v);
+            onChange(n.phone, n.contact);
+          }
+        }}
+      >
+        <option value="auto">Automatic — ERG DoD number for these materials{auto.phone ? ` (${auto.phone})` : ""}</option>
+        {EMERGENCY_GROUPS.map((g) => (
+          <optgroup key={g} label={g}>
+            {EMERGENCY_NUMBERS.filter((n) => n.group === g).map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.contact} — {n.phone}
+                {/International|outside/.test(n.note) ? " (international)" : ""}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+        <option value="other">Other — type the number below</option>
+      </select>
+    </Field>
+  );
+};
+
 // ---------- page ----------
 
 const ShippersDeclaration = () => {
@@ -206,6 +271,8 @@ const ShippersDeclaration = () => {
     }
   };
   const docRef = useRef(null);
+  // lay the form out at letter width for any print (a phone's Share → Print, Ctrl/Cmd+P)
+  useEffect(() => watchPrinting(), []);
   const [erg, setErg] = useState(null);
   const [ergDone, setErgDone] = useState(false);
   useEffect(() => {
@@ -229,9 +296,13 @@ const ShippersDeclaration = () => {
 
   // Emergency phone and agency follow the materials (ERG DoD numbers) while left blank.
   const auto = useMemo(
-    () => (data ? emergencyContacts(decl.lines.map((l) => data.items[l.id]).filter(Boolean), { international: decl.international })
-        : { phone: "", contact: "" }),
-    [decl.lines, decl.international, data]
+    () => (data ? emergencyContacts(decl.lines.map((l) => data.items[l.id]).filter(Boolean)) : { phone: "", contact: "" }),
+    [decl.lines, data]
+  );
+  // international shipments: a second number, reachable from outside the U.S.
+  const autoIntl = useMemo(
+    () => (data ? intlEmergencyContact(decl.lines.map((l) => data.items[l.id]).filter(Boolean)) : { phone: "", contact: "" }),
+    [decl.lines, data]
   );
   // Additional Handling Information follows the articles' fuel and batteries until the user edits it
   const autoHandling = data
@@ -246,6 +317,8 @@ const ShippersDeclaration = () => {
     ...decl,
     additionalInfo,
     emergencyPhone: decl.emergencyPhone || auto.phone,
+    emergencyPhoneIntl: decl.international ? decl.emergencyPhoneIntl || autoIntl.phone : "",
+    emergencyContactIntl: decl.international ? decl.emergencyContactIntl || autoIntl.contact : "",
     emergencyContact: decl.emergencyContact || auto.contact,
   };
   const issues = useMemo(
@@ -438,6 +511,12 @@ const ShippersDeclaration = () => {
       <section className="calc-card no-print">
         <h2>Emergency response and certification</h2>
         <div className="decl-fields">
+          <EmergencyNumberSelect
+            phone={decl.emergencyPhone}
+            auto={auto}
+            label={decl.international ? "Choose the CONUS 24-hour emergency number" : "Choose a 24-hour emergency number"}
+            onChange={(phone, contact) => setDecl({ ...decl, emergencyPhone: phone, emergencyContact: contact })}
+          />
           <Field
             label="24-hour emergency response telephone"
             hint={
@@ -445,12 +524,12 @@ const ShippersDeclaration = () => {
                 ? "Entered by you. Clear it to use the ERG's DoD number for these materials."
                 : auto.phone
                 ? decl.international && /1-800-851-8061/.test(auto.phone)
-                  ? "ERG DoD number. DLA's 1-800 line is U.S. toll-free; add a number reachable from abroad for an international route."
+                  ? "ERG DoD number. DLA's 1-800 line is U.S. toll-free; the international number is below."
                   : "ERG DoD number for these materials (Army Operations Center for explosives/ammunition, DLA for all other). Type to override."
                 : "Filled in from the ERG once you add materials."
             }
           >
-            <input type="tel" value={resolved.emergencyPhone} onChange={set("emergencyPhone")} />
+            <input id="decl-emergency-phone" type="tel" value={resolved.emergencyPhone} onChange={set("emergencyPhone")} />
           </Field>
           <Field
             label="Emergency contact / agency"
@@ -464,6 +543,26 @@ const ShippersDeclaration = () => {
           >
             <input value={resolved.emergencyContact} onChange={set("emergencyContact")} />
           </Field>
+          {decl.international && (
+            <div className="decl-field wide decl-intl-emergency">
+              <EmergencyNumberSelect
+                phone={decl.emergencyPhoneIntl || ""}
+                auto={autoIntl}
+                label="Choose the international 24-hour emergency number"
+                inputId="decl-emergency-phone-intl"
+                autoEmpty="Automatic: the DoD international number (AFMAN A17.2.9), once you add materials — +1-804-279-3131 for most hazardous materials, the Army Operations Center for explosives."
+                onChange={(phone, contact) => setDecl({ ...decl, emergencyPhoneIntl: phone, emergencyContactIntl: contact })}
+              />
+              <div className="decl-fields">
+                <Field label="International emergency telephone" hint="Reachable from every country on the route. Printed after the CONUS number.">
+                  <input id="decl-emergency-phone-intl" type="tel" value={resolved.emergencyPhoneIntl} onChange={set("emergencyPhoneIntl")} />
+                </Field>
+                <Field label="International contact / agency">
+                  <input value={resolved.emergencyContactIntl} onChange={set("emergencyContactIntl")} />
+                </Field>
+              </div>
+            </div>
+          )}
           <Field
             label="Emergency response information"
             wide
@@ -575,7 +674,7 @@ const ShippersDeclaration = () => {
             <label className="decl-toggle">
               <input type="checkbox" checked={redBorders} onChange={(e) => toggleRedBorders(e.target.checked)} /> Red borders
             </label>
-            <button className="decl-primary" onClick={() => window.print()}>
+            <button className="decl-primary" onClick={printLetter}>
               Print / save as PDF
             </button>
           </div>

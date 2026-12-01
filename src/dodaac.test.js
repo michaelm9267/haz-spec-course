@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App";
-import { formatAddress, isPlaceholder, loadDodaacDb, lookupDodaac, searchDodaacs } from "./utils/dodaac";
+import { formatAddress, isPlaceholder, loadDodaacDb, lookupDodaac, popularDodaacs, searchDodaacs } from "./utils/dodaac";
 
 // Open the real bundled database with sql.js under Node. The wasm binary is
 // passed in directly because jsdom makes sql.js think it is in a browser.
@@ -34,7 +34,7 @@ describe("lookupDodaac", () => {
   test("collapses duplicate rows and puts the most-used address first", () => {
     const list = lookupDodaac(db, "FB4486");
     expect(list[0]).toMatchObject({ name: "FB4486 65 LRS LGRDDC", city: "TERCEIRA ISLAND", country: "PT", overseas: true });
-    expect(list[0].records).toBeGreaterThan(50);
+    expect(list[0].records).toBeGreaterThan(20); // 34 in the current database
     expect(list.length).toBeLessThan(5);
   });
 
@@ -59,8 +59,10 @@ describe("searchDodaacs", () => {
 
   test("finds by base name, most-used DoDAACs first", () => {
     const hits = searchDodaacs(db, "hill afb", 5);
-    expect(hits[0].dodaac).toBe("FB2029");
     expect(hits.every((a) => a.city === "HILL AFB")).toBe(true);
+    expect(hits.map((a) => a.dodaac)).toContain("FB2029");
+    // most-used first
+    expect(hits.map((a) => a.records)).toEqual([...hits.map((a) => a.records)].sort((x, y) => y - x));
   });
 
   test("treats LIKE wildcards literally and needs two characters", () => {
@@ -88,10 +90,61 @@ test("the declaration fills the consignee from a DoDAAC", async () => {
   render(<App />);
   const box = await screen.findByLabelText("Fill consignee from a DoDAAC");
   fireEvent.change(box, { target: { value: "FB4486" } });
-  const [first] = await screen.findAllByRole("button", { name: /FB4486/ });
-  expect(first).toHaveTextContent(/^FB4486 65 LRS LGRDDC/);
-  fireEvent.click(first);
+  const [first] = await screen.findAllByRole("option", { name: /FB4486/ });
+  expect(first).toHaveTextContent(/^FB4486\s*65 LRS LGRDDC/);
+  fireEvent.mouseDown(first);
   await waitFor(() =>
     expect(screen.getByLabelText("Consignee (name and address)").value).toMatch(/^FB4486 65 LRS LGRDDC\n.*TERCEIRA ISLAND/s)
   );
+});
+
+describe("searchable DoDAAC dropdown", () => {
+  const { within } = require("@testing-library/react");
+
+  test("search is ranked in SQLite: a short prefix stays fast; most-used list for an empty box", () => {
+    const t = Date.now();
+    const fb = searchDodaacs(db, "FB", 15);
+    expect(Date.now() - t).toBeLessThan(250);
+    expect(fb.map((a) => a.dodaac)).toEqual([...fb.map((a) => a.dodaac)].sort());
+    expect(fb.every((a) => a.dodaac.startsWith("FB"))).toBe(true);
+    const top = popularDodaacs(db, 8);
+    expect(top.length).toBeGreaterThan(3);
+    expect(top.map((a) => a.records)).toEqual([...top.map((a) => a.records)].sort((x, y) => y - x));
+    expect(top.every((a) => !a.placeholder)).toBe(true);
+  });
+
+  test("opens on focus with the most-used DoDAACs; narrows as you type; highlights; arrow + Enter picks; remembers it", async () => {
+    window.location.hash = "#/dodaac";
+    render(<App />);
+    const box = await screen.findByRole("combobox", { name: "Look up a DoDAAC" });
+    fireEvent.focus(box);
+    const list = await screen.findByRole("listbox");
+    expect(await within(list).findByText("Most used")).toBeInTheDocument();
+    expect(within(list).getAllByRole("option").length).toBeGreaterThan(3);
+
+    fireEvent.change(box, { target: { value: "65 lrs" } });
+    await waitFor(() => expect(within(screen.getByRole("listbox")).getAllByRole("option")[0]).toHaveTextContent(/FB4486/));
+    const marks = [...screen.getByRole("listbox").querySelectorAll("mark")].map((m) => m.textContent.toUpperCase());
+    expect(marks).toEqual(expect.arrayContaining(["65", "LRS"])); // each typed word is highlighted
+
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "FB4486" })).toBeInTheDocument();
+
+    // the next time it opens, FB4486 is under "Recently used"
+    fireEvent.focus(box);
+    const again = screen.getByRole("listbox");
+    expect(within(again).getByText("Recently used")).toBeInTheDocument();
+    expect(within(again).getAllByRole("option")[0]).toHaveTextContent(/FB4486/);
+    expect(JSON.parse(localStorage.getItem("hazref.dodaac.recent"))[0].dodaac).toBe("FB4486");
+  });
+
+  test("the ▾ button opens and closes the list; Escape closes it", async () => {
+    window.location.hash = "#/dodaac";
+    render(<App />);
+    const box = await screen.findByRole("combobox", { name: "Look up a DoDAAC" });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Open the DoDAAC list" }));
+    expect(box).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(box).toHaveAttribute("aria-expanded", "false");
+  });
 });

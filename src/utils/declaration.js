@@ -60,10 +60,30 @@ export const CERTIFICATIONS = {
     "I hereby declare that the contents of this consignment are fully and accurately described above by the proper shipping name, and are classified, packaged, marked and labelled/placarded, and are in all respects in proper condition for transport according to applicable international and national governmental regulations. I declare that all of the applicable air transport requirements have been met.",
 };
 
+// Default shipper (DoDAAC FA5030, 773 LRS, JBER) for a new declaration; the address is the
+// FA5030 record in the DoDAAC database (its "GPC ONLY SHIP TO" line left out of the shipper block).
+export const DEFAULT_SHIPPER = {
+  dodaac: "FA5030",
+  shipper: "FA5030 773 LRS LGRT\n5257 FINLETTER AVE\nJBER, AK 99506",
+  shipperPhone: "(907) 552-2131",
+  shipperDsn: "317-552-2131",
+  // AFMAN only: airport of departure (APOE)
+  afmanDeparture: "EDF",
+};
+
+/** Fill the shipper defaults into a declaration's empty fields (a value already entered is kept). */
+export const withShipperDefaults = (decl, regKey) => ({
+  ...decl,
+  shipper: decl.shipper || DEFAULT_SHIPPER.shipper,
+  shipperPhone: decl.shipperPhone || DEFAULT_SHIPPER.shipperPhone,
+  shipperDsn: decl.shipperDsn || DEFAULT_SHIPPER.shipperDsn,
+  departure: decl.departure || (regKey === "afman" ? DEFAULT_SHIPPER.afmanDeparture : ""),
+});
+
 export const blankDeclaration = (regKey) => ({
-  shipper: "",
-  shipperPhone: "",
-  shipperDsn: "",
+  shipper: DEFAULT_SHIPPER.shipper,
+  shipperPhone: DEFAULT_SHIPPER.shipperPhone,
+  shipperDsn: DEFAULT_SHIPPER.shipperDsn,
   airWaybill: "",
   consignee: "",
   carrier: "",
@@ -72,7 +92,7 @@ export const blankDeclaration = (regKey) => ({
   reference: "",
   date: new Date().toISOString().slice(0, 10),
   mode: regKey === "cfr" ? "highway" : "airPax",
-  departure: "",
+  departure: regKey === "afman" ? DEFAULT_SHIPPER.afmanDeparture : "",
   destination: "",
   radioactive: false,
   international: false,
@@ -82,6 +102,9 @@ export const blankDeclaration = (regKey) => ({
   emergencyInfo: undefined,
   // DAF Form 7507: print the ERG guide lines under Additional Handling Information
   ergOnForm: false,
+  // international shipments: a second 24-hour number reachable from abroad
+  emergencyPhoneIntl: "",
+  emergencyContactIntl: "",
   // FedEx shipment (49 CFR or IATA): check FedEx Ground / Express rules
   fedex: false,
   // undefined = filled from the articles' fuel and batteries (AFMAN Key 19.7.1)
@@ -194,7 +217,7 @@ export function checkDeclaration(decl, items, regKey, substances = [], erg = nul
   if (!lines.length) add("error", "Add at least one hazardous material.");
   if (!decl.emergencyPhone.trim())
     add("error", regKey === "afman" ? "Enter a 24-hour emergency response telephone number." : "Enter a 24-hour emergency response telephone number (§ 172.604).");
-  if (decl.international && isTollFree(decl.emergencyPhone))
+  if (decl.international && isTollFree(decl.emergencyPhone) && !(decl.emergencyPhoneIntl || "").trim())
     add(
       "warn",
       "International shipment: a toll-free (1-800) number usually can't be dialled from outside the U.S. Add a 24-hour number that can be reached from every country on the route."

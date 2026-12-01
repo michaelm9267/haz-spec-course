@@ -117,31 +117,42 @@ export function searchDodaacs(db, text, limit = 25) {
   const q = clean(text);
   if (q.length < 2) return [];
   const params = { ":prefix": `${escapeLike(q)}%`, ":like": `%${escapeLike(q)}%` };
-  const matches = all(
-    db,
-    `${SELECT}
-      WHERE ${VALID}
-        AND (DODAAC_ID LIKE :prefix ESCAPE '\\'
+  const MATCH = `(DODAAC_ID LIKE :prefix ESCAPE '\\'
              OR ORGN_NAME LIKE :like ESCAPE '\\'
              OR ORGN_CITY LIKE :like ESCAPE '\\'
-             OR ORGN_ZIP LIKE :prefix ESCAPE '\\')`,
-    params
+             OR ORGN_ZIP LIKE :prefix ESCAPE '\\')`;
+  // Rank the codes in SQLite and bring back only the ones shown: a short query like "FB"
+  // matches thousands of rows ("AFB" is in many names), and copying them all into
+  // JavaScript made every keystroke slow. Code matches first (in code order), then the
+  // most-used DoDAACs.
+  const top = all(
+    db,
+    `SELECT upper(DODAAC_ID) AS code, count(*) AS n, max(DODAAC_ID LIKE :prefix ESCAPE '\\') AS codeMatch
+       FROM dodaacs
+      WHERE ${VALID} AND ${MATCH}
+      GROUP BY upper(DODAAC_ID)
+      ORDER BY codeMatch DESC, CASE WHEN codeMatch THEN upper(DODAAC_ID) END, n DESC
+      LIMIT :limit`,
+    { ...params, ":limit": limit }
   );
-  const byCode = new Map();
-  matches.forEach((r) => {
-    const code = clean(r.DODAAC_ID).toUpperCase();
-    if (!byCode.has(code)) byCode.set(code, []);
-    byCode.get(code).push(r);
+  // the best-matching address of each code (its matching rows), plus how many addresses it has
+  return top.map(({ code, codeMatch }) => {
+    const rows = all(db, `${SELECT} WHERE DODAAC_ID = :code COLLATE NOCASE AND ${VALID} AND ${MATCH}`, { ...params, ":code": code });
+    const every = lookupDodaac(db, code);
+    return { ...groupAddresses(rows)[0], codeMatch: Boolean(codeMatch), addresses: every.length, placeholder: isPlaceholder(every) };
   });
-  const upper = q.toUpperCase();
-  return [...byCode.entries()]
-    .map(([code, rows]) => ({ ...groupAddresses(rows)[0], codeMatch: code.startsWith(upper) }))
-    .sort((x, y) => y.codeMatch - x.codeMatch || (x.codeMatch ? x.dodaac.localeCompare(y.dodaac) : y.records - x.records))
-    .slice(0, limit)
-    .map((hit) => {
-      const all = lookupDodaac(db, hit.dodaac);
-      return { ...hit, addresses: all.length, placeholder: isPlaceholder(all) };
-    });
+}
+
+/** The most-used DoDAACs (most records), for an empty search box: same shape as searchDodaacs. */
+export function popularDodaacs(db, limit = 10) {
+  return all(
+    db,
+    `SELECT upper(DODAAC_ID) AS code, count(*) AS n FROM dodaacs WHERE ${VALID} GROUP BY upper(DODAAC_ID) ORDER BY n DESC LIMIT ?`,
+    [limit]
+  ).map(({ code }) => {
+    const list = lookupDodaac(db, code);
+    return { ...list[0], addresses: list.length, placeholder: isPlaceholder(list) };
+  }).filter((a) => a.dodaac && !a.placeholder);
 }
 
 /** Multi-line block for the shipper/consignee box: "FB4486  65 LRS ...\nLAJES FIELD ...". */
