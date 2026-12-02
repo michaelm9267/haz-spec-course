@@ -101,7 +101,7 @@ export const formQuantity = (line, item) => {
   const n = explosiveNew(line, item);
   const p = parseFloat(line.packages);
   if (n === null || !(p > 0)) return packagesText(line);
-  return `${fmtNum(p)} ${line.packageType} × NEW ${fmtNum(n)} kg`;
+  return `${fmtNum(p)} ${line.packageType} × NEW ${fmtNum(n)} kg${line.overpack?.trim() ? `, ${line.overpack.trim()}` : ""}`;
 };
 const formTotal = (line, item) => {
   const n = explosiveNew(line, item);

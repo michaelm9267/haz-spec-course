@@ -152,13 +152,58 @@ export const CONTAINERS = {
   "6PH1": C("6PH1", "Composite: glass receptacle in an expanded plastic packaging", "single", "box", "foam", L, "§ 178.523"),
   "6PH2": C("6PH2", "Composite: glass receptacle in a solid plastic packaging", "single", "box", "plastic", L, "§ 178.523"),
 
-  cyl: { declarationType: "Cylinder", code: "", name: "Cylinder", kind: "single", shape: "cylinder", material: "steel", states: ["gas"], spec: "§§ 178.35–178.68" },
+  cyl: { declarationType: "Cylinder", code: "", name: "Cylinder on its own (valve cap, collar or guard)", kind: "single", shape: "cylinder", material: "steel", states: ["gas"], spec: "§§ 178.35–178.68" },
+  // one or more cylinders in a box or crate built for them: the box is either the outer
+  // packaging (valve protection / cylinders that need one) or an overpack (see CYLINDER_BOX_ROLES)
+  cylWood: { declarationType: "Wooden box", code: "", name: "Cylinders in a wooden box or crate", kind: "single", shape: "box", material: "wood", states: ["gas"], cylinders: true },
+  cylFiber: { declarationType: "Fiberboard box", code: "", name: "Cylinders in a fiberboard box", kind: "single", shape: "box", material: "fiberboard", states: ["gas"], cylinders: true },
 
   // articles (vehicles, engines, machinery, equipment): see ARTICLES below
   unpacked: { declarationType: "Unpackaged", code: "", name: "Unpackaged (on its own wheels, skids or frame)", kind: "article", shape: "article", material: "steel", states: ["article"] },
   pallet: { declarationType: "On a pallet", code: "", name: "Secured on a pallet or skid", kind: "article", shape: "article", material: "steel", states: ["article"] },
   crate: { declarationType: "Strong outer packaging (crate)", code: "", name: "In a strong, rigid outer packaging (crate or box)", kind: "article", shape: "box", material: "wood", states: ["article"] },
 };
+
+// ---------- cylinders in a box ----------
+// The specification is stamped on the cylinder shoulder. AFMAN A3.3.2.7 / 49 CFR § 173.301(a)
+// require these to travel in a strong outer packaging.
+export const CYLINDER_SPECS = [
+  { value: "DOT 3AA", label: "DOT 3AA (steel, most common)" },
+  { value: "DOT 3A", label: "DOT 3A (steel)" },
+  { value: "DOT 3AL", label: "DOT 3AL (aluminum)" },
+  { value: "DOT 3AX/3AAX", label: "DOT 3AX / 3AAX (tube trailers, large)" },
+  { value: "DOT 3E", label: "DOT 3E (small seamless)", outer: true },
+  { value: "DOT 3HT", label: "DOT 3HT (aircraft, thin wall)", outer: true },
+  { value: "DOT 39", label: "DOT 39 (non-refillable)", outer: true },
+  { value: "DOT 2P/2Q", label: "DOT 2P / 2Q (inner metal receptacle)", outer: true },
+  { value: "DOT 4BA", label: "DOT 4BA (welded; spherical type needs outer packaging)" },
+  { value: "DOT 4B/4BW/4E", label: "DOT 4B / 4BW / 4E (welded or brazed)" },
+  { value: "DOT 4D/4DA/4DS", label: "DOT 4D / 4DA / 4DS (spherical)", outer: true },
+  { value: "UN", label: "UN pressure receptacle (ISO 9809, 7866 …)" },
+  { value: "SP", label: "DOT special permit (DOT-SP) cylinder" },
+];
+export const cylinderNeedsOuter = (spec) => Boolean(CYLINDER_SPECS.find((c) => c.value === spec)?.outer);
+
+export const CYLINDER_BOX_ROLES = {
+  outer: "The box is the package: it protects the valves (no caps or guards) or the cylinder spec needs an outer packaging",
+  overpack: "Overpack: each cylinder is ready to ship on its own (valve cap or guard on); the box holds them together for handling",
+};
+
+/** Is this a gas package of cylinders in a box, and what the box does ("outer", "overpack" or "" = not said). */
+export function cylinderBox(pkg) {
+  const c = CONTAINERS[pkg.container];
+  if (pkg.state !== "gas" || !c?.cylinders) return null;
+  const forcedOuter = cylinderNeedsOuter(pkg.cylSpec);
+  return {
+    perBox: Math.max(1, Math.floor(num(pkg.cylPerBox)) || 1),
+    spec: pkg.cylSpec || "",
+    forcedOuter,
+    role: forcedOuter ? "outer" : CYLINDER_BOX_ROLES[pkg.cylRole] ? pkg.cylRole : "",
+  };
+}
+
+/** "Overpack Used" for the declaration's quantity and type of packing (AFMAN Table A17.1 Key 16.1.6). */
+export const overpackText = (boxes) => (boxes > 1 ? `${boxes} Overpacks Used` : "Overpack Used");
 
 // ---------- inner packagings (combination packagings) ----------
 // air: the column of 49 CFR 173.27(f) Tables 1 and 2 ("breakable" = glass, earthenware or
@@ -334,17 +379,23 @@ export function limitedQuantityCheck(item, pkg, { regKey, mode }) {
  *   warnings: string[], notes: string[], lq: object|null, quantity: object|null, cao: boolean
  * }}
  */
-export function packagingPlan(item, pkg, { regKey, mode, fedex = false }) {
+export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3 = false }) {
+  // AFMAN Chapter 3 (tactical, contingency, emergency airlift): see utils/chapter3.js
+  const ch3 = regKey === "afman" && Boolean(chapter3);
   const afman = regKey === "afman";
   const air = afman || isAirMode(mode);
   const cls = classNum(item.hazardClass);
   const div = division(item.hazardClass);
   const state = pkg.state || defaultState(item);
   const container = containerOf({ ...pkg, state });
-  const cylinder = container.shape === "cylinder";
+  const box = cylinderBox({ ...pkg, state });
+  const overpack = box?.role === "overpack";
+  // gas in cylinders, alone or boxed: the cylinder rules apply either way
+  const cylinder = container.shape === "cylinder" || Boolean(box);
   const single = container.kind === "single";
   const liquid = state === "liquid";
-  const quantity = packageQuantity(single ? { ...pkg, inners: "1" } : pkg);
+  // a box that is the outer packaging holds every cylinder's gas; an overpack's packages are the cylinders
+  const quantity = packageQuantity(box && !overpack ? { ...pkg, inners: String(box.perBox) } : single ? { ...pkg, inners: "1" } : pkg);
   const packaging = [];
   const marks = [];
   const labels = [];
@@ -387,7 +438,7 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false }) {
 
   // ---------- vehicles, engines, machinery, battery-powered equipment ----------
   if (state === "article") {
-    const a = articleRules(item, pkg, { regKey, mode });
+    const a = articleRules(item, pkg, { regKey, mode, chapter3: ch3 });
     return plan({
       article: a,
       packaging: a.steps,
@@ -431,7 +482,11 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false }) {
     }
   }
   if (afman && item.cargoOnly && mode === "airPax")
-    warnings.push("This entry is Cargo Aircraft Only (special provision P1–P4). It can't go on a passenger aircraft.");
+    if (ch3)
+      notes.push(
+        "Cargo Aircraft Only entry: on a Chapter 3 mission, unit participants aren't passengers, so it may move with them (3.6, A22.1.4) — but the declaration's Key 7 still shows Cargo Aircraft Only (A17.3.4.3). If seats are released to non-participants, Chapter 3 can't be used and it can't go (A22.1.5)."
+      );
+    else warnings.push("This entry is Cargo Aircraft Only (special provision P1–P4). It can't go on a passenger aircraft.");
 
   // ---------- packaging ----------
   const pg = item.pg;
@@ -460,11 +515,15 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false }) {
     });
   }
 
-  if (cylinder) {
+  if (cylinder && box) {
+    cylinderBoxSteps({ item, box, container, afman, div, packaging, warnings, notes });
+  } else if (cylinder) {
     packaging.push({
       text: "Use a DOT- or UN-specification cylinder authorized for this gas, filled no higher than its marked service pressure, with the valve protected by a cap, collar or a strong outer packaging.",
       cite: afman ? "AFMAN 24-604 packing paragraph" : "§ 173.301",
     });
+    if (div === "2.3")
+      notes.push("Poison gas: a cylinder with a wall under 2.03 mm (0.080 in) and no fitted valve protection goes in a strong outer box that protects it from a 2.0 m (7 ft) drop (AFMAN A3.3.2.12). Choose “Cylinders in a wooden box” if you box it.");
   } else if (isLq) {
     packaging.push({
       text: `Combination packaging: inner receptacles in a strong outer packaging (it doesn't need to be UN-specification), no more than 30 kg (66 lb) gross${air ? ", and able to pass a 1.2 m drop and 3 m stacking test" : ""}.`,
@@ -514,9 +573,17 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false }) {
       });
     else packaging.push({ text: "Pack receptacles upright with closures tight and enough cushioning to stop movement; leave ullage so they don't leak from expansion.", cite: "§ 173.24(b), 173.24a" });
   }
+  if (ch3 && cls === "1")
+    notes.push(
+      "Chapter 3: explosives may be taken out of their packaging only on airdrop platforms (TO 13C7/FM 10-500), in approved racks or containers or secured on tactical equipment or vehicles as operational components, or secured in freight containers per approved drawings (A5.2). Then Key 17 reads “A5.2” (Key 17.1.7), and the PSN/UN marking isn't needed for airdrop or tactical-vehicle items (A14.4.1.5). Exercises: only with intent to use them (3.5.1.8)."
+    );
   if (quantity)
     packaging.push({
-      text: `Net quantity in this package: ${quantity.text}${!single && num(pkg.inners) > 1 ? ` (${num(pkg.inners)} × ${pkg.innerQty} ${pkg.unit})` : ""}.`,
+      text: overpack
+        ? `Net quantity in each cylinder (each cylinder is a package): ${quantity.text}; ${box.perBox} cylinder${box.perBox === 1 ? "" : "s"} in the overpack.`
+        : `Net quantity in this package: ${quantity.text}${
+            box && box.perBox > 1 ? ` (${box.perBox} cylinders × ${pkg.innerQty} ${pkg.unit})` : !single && num(pkg.inners) > 1 ? ` (${num(pkg.inners)} × ${pkg.innerQty} ${pkg.unit})` : ""
+          }.`,
       cite: "",
     });
 
@@ -532,7 +599,30 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false }) {
   });
   if (tech && !techName) warnings.push("This entry needs a technical name in parentheses after the shipping name: fill in the Technical name field.");
   marks.push({ key: "address", text: "Shipper and consignee name and address", detail: "Name and address of the consignor (shipper) and consignee.", cite: MARK || "§ 172.301(d)" });
-  if (cylinder) {
+  if (box) {
+    // the box carries the package marks; the cylinders keep their stamped specification marks
+    if (!afman && box.forcedOuter)
+      marks.push({
+        key: "innerSpec",
+        text: "INSIDE CONTAINERS COMPLY WITH PRESCRIBED SPECIFICATIONS",
+        detail: `The outside of the box must show that the ${box.spec} cylinders inside conform to their specification (§ 173.301(a)(9)).`,
+        cite: "§ 173.301(a)(9)",
+      });
+    if (overpack)
+      marks.push({
+        key: "overpack",
+        text: "OVERPACK",
+        detail: afman
+          ? "“OVERPACK”, at least 12 mm (½ in) high, plus every marking each cylinder needs except the specification marks (A14.3.7)."
+          : "“OVERPACK”, at least 12 mm (½ in) high, unless the cylinders' markings can be seen from outside (§ 173.25(a)(4)).",
+        cite: afman ? "AFMAN 24-604, A14.3.7" : "§ 173.25(a)(2), (4)",
+      });
+    notes.push(
+      overpack
+        ? `Each cylinder keeps its own stamped specification marks, shipping name, ID number and labels. The overpack repeats the shipping name, ID number${afman ? ", addresses" : ""} and labels${afman ? "" : " unless the cylinders' own are visible"}.`
+        : "The DOT/UN specification, service pressure and retest date stay stamped on each cylinder. The box needs no UN specification mark of its own unless the packing paragraph or § 173 section calls for a UN-specification box."
+    );
+  } else if (cylinder) {
     marks.push({ key: "spec", text: "Cylinder specification marking (stamped)", detail: "The DOT/UN specification, service pressure and retest date stamped on the cylinder shoulder.", cite: afman ? MARK : "§§ 178.35, 180.213" });
   } else if (!isLq) {
     // liquids in single packagings: specific gravity / test pressure (kPa); otherwise gross mass (kg) / S
@@ -589,7 +679,7 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false }) {
   if (labels.length)
     notes.push(
       `Put the labels on the same side as, and near, the shipping name marking; subsidiary labels next to the primary label${
-        cylinder ? ". On a cylinder they can go on the shoulder" : ""
+        cylinder && !box ? ". On a cylinder they can go on the shoulder" : box ? ". Labels go on the box (and on each cylinder too when it's an overpack)" : ""
       }.${afman ? "" : " (§ 172.406)"}`
     );
 
@@ -599,8 +689,71 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false }) {
 
   // not ticked: say whether this UN number and quantity would qualify
   const lqSuggestion = !pkg.limitedQuantity && lqCheck.status !== "no" ? lqCheck : null;
-  if (li) return lithiumOverrides(plan({ lq: null, cao, lqSuggestion: null, fedex: fedexFor(false) }), li, { afman, container, LABEL });
+  if (li) {
+    const out = lithiumOverrides(plan({ lq: null, cao, lqSuggestion: null, fedex: fedexFor(false) }), li, { afman, container, LABEL });
+    if (ch3)
+      out.notes = [...out.notes,
+        "Chapter 3: batteries installed in equipment need no extra packaging; individuals may hand carry the minimum spares the operation needs, in original wrapping or non-conductive material (no UN packaging, no Shipper's Declaration) (3.5.1.6, A13.7.2.1, A17.3.3). Airdrop missions: equipment may go in a rucksack, airdrop container or door bundle without a Shipper's Declaration (A13.8.3, A13.9.3). Equipment that isn't individual issue still follows A13.7–A13.9.",
+      ];
+    return out;
+  }
   return plan({ lq, cao, lqSuggestion, fedex: fedexFor(isLq) });
+}
+
+/**
+ * Gas cylinders packed in a box or crate built for them. Whether the box is the outer
+ * packaging or an overpack depends on the cylinder specification and on what the box
+ * does: AFMAN A3.3.2.3.2, A3.3.2.7, A3.3.2.12, A14.3.7, Table A17.1 Key 16.1.6;
+ * 49 CFR §§ 173.25, 173.301(a)(9)-(h), 173.301b(c).
+ */
+function cylinderBoxSteps({ item, box, container, afman, div, packaging, warnings, notes }) {
+  const what = container.name.replace(/^Cylinders in an? /, "");
+  const specText = box.spec ? `${box.spec} cylinders` : "Cylinders";
+  packaging.push({
+    text: `${specText}: authorized for this gas by ${afman ? "the packing paragraph" : "the § 173 section"}, filled no higher than the marked service pressure, within their retest date, valves tightly closed.`,
+    cite: afman ? "AFMAN 24-604, A3.3.2.2 and the packing paragraph" : "§§ 173.301, 180.205",
+  });
+  if (box.role === "outer") {
+    packaging.push({
+      text: box.forcedOuter
+        ? `${box.spec} cylinders must travel in a strong outer packaging: the ${what} is the package. It must keep each cylinder and its parts from being deformed or broken in a 1.2 m (4 ft) drop onto concrete or steel.`
+        : `The ${what} is the package and protects the valves (boxing or crating). It must be able to pass the Packing Group I drop test.`,
+      cite: box.forcedOuter ? (afman ? "AFMAN 24-604, A3.3.2.7" : "§ 173.301(a)(9)") : afman ? "AFMAN 24-604, A3.3.2.3.2" : "§ 173.301(h)(2)(ii), (h)(3)",
+    });
+    packaging.push({
+      text: `Brace each cylinder inside the box (blocking, cradles or partitions) so it can't shift, roll or strike the valve${box.perBox > 1 ? "s or each other" : ""}.`,
+      cite: afman ? "AFMAN 24-604, A3.3.2.2.1" : "§ 173.24(b)",
+    });
+    if (!afman && div === "2.2" && !(item.subsidiaryHazards || []).some((h) => division(h) === "5.1"))
+      notes.push("Under 49 CFR a DOT cylinder of Division 2.2 gas (no oxidizer subsidiary) is exempt from the valve protection rules (§ 173.301(h)(1)(i)); the box is still the package, so mark and label it.");
+  } else if (box.role === "overpack") {
+    packaging.push({
+      text: "Each cylinder must already be a complete, authorized package on its own: valve protected by a securely attached cap, collar or guard (or a recessed valve), and fully marked and labeled.",
+      cite: afman ? "AFMAN 24-604, A3.3.2.3.1, A3.3.2.3.3" : "§§ 173.25(a)(1), 173.301(h), 173.301b(c)",
+    });
+    packaging.push({
+      text: `The ${what} is an overpack: it holds the cylinders together for handling. Brace them so they can't shift inside it.`,
+      cite: afman ? "AFMAN 24-604, A14.3.7 (overpack defined in Attachment 1)" : "§§ 171.8, 173.25",
+    });
+    notes.push(
+      afman
+        ? `On the Shipper's Declaration enter the cylinders (“${box.perBox} Cylinder${box.perBox === 1 ? "" : "s"} × …”) and “Overpack Used” (or “All Packed in One ${container.declarationType}”), with the number of overpacks when there is more than one (Table A17.1, Key 16.1.6).`
+        : "On the shipping paper the packages are the cylinders. “Overpack Used” is added after the quantity (required by IATA; harmless under 49 CFR)."
+    );
+  } else {
+    warnings.push(
+      `Say what the ${what} does (“What the box does” above). Check two things on the cylinders: the specification stamped on the shoulder (DOT 3E, 3HT, 39, 2P, 2Q, 4D… always need an outer packaging), and whether each valve has its own cap or guard. No cap or guard → the box protects the valves and is the package. Cap or guard on, box only groups them → overpack.`
+    );
+    packaging.push({
+      text: `Until that is settled the ${what} is treated as the package: it must protect the cylinders and valves and be able to pass the Packing Group I drop test.`,
+      cite: afman ? "AFMAN 24-604, A3.3.2.3.2, A3.3.2.7, A14.3.7" : "§§ 173.25, 173.301(h)",
+    });
+  }
+  if (div === "2.3")
+    warnings.push(
+      `Poison gas: cylinders with a wall under 2.03 mm (0.080 in) and no fitted valve protection need a strong outer box that protects the cylinder and valve from a 2.0 m (7 ft) drop onto concrete or steel${afman ? " (A3.3.2.12)" : ""}.`
+    );
+  if (box.spec === "DOT 4BA") notes.push("Spherical DOT 4BA cylinders need a strong outer packaging; AFMAN also allows them securely mounted on a warehouse pallet (A3.3.2.7).");
 }
 
 /**
@@ -715,16 +868,21 @@ export function declarationLines(packages, items, { regKey, mode }) {
       skipped.push({ item, reason: "Excepted lithium batteries: no shipping papers or Shipper's Declaration needed (§ 173.185(c) / AFMAN A3.3.9.2.3)" });
       return;
     }
+    const box = cylinderBox(pkg);
+    const overpacked = box?.role === "overpack";
+    const boxes = num(pkg.count) || 1;
     lines.push({
       ...newLine(item, regKey),
       technicalName: pkg.technicalName || "",
-      packages: String(num(pkg.count) || 1),
+      // an overpack's packages are the cylinders in it (AFMAN Table A17.1 Key 16.1.6)
+      packages: String(overpacked ? boxes * box.perBox : boxes),
+      ...(overpacked ? { overpack: overpackText(boxes) } : {}),
       // an article goes on the declaration as what it is ("808 Generator"), not as a packaging
-      packageType: plan.article ? (pkg.description || "").trim() || plan.container.declarationType : plan.container.declarationType,
+      packageType: plan.article ? (pkg.description || "").trim() || plan.container.declarationType : overpacked ? "Cylinder" : plan.container.declarationType,
       article: Boolean(plan.article),
       // fuel, batteries … for Additional Handling Information
       ...(plan.article ? { details: Object.fromEntries(ARTICLE_DETAIL_KEYS.map((k) => [k, pkg[k] ?? ""])) } : {}),
-      quantity: perPackage(pkg, plan.single),
+      quantity: box && !overpacked ? String(+(num(pkg.innerQty) * box.perBox).toFixed(3) || "") : perPackage(pkg, plan.single),
       unit: pkg.unit,
       netExplosive: pkg.netExplosive || "",
       rq: Boolean(pkg.rq),

@@ -290,12 +290,14 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
     );
   }
   // long lithium text marks, wrapped, above the small marks
-  const wraps = ["liPax", "liAirVessel", "liDamaged"].filter((k) => marks[k]);
+  const wraps = ["liPax", "liAirVessel", "liDamaged", "innerSpec"].filter((k) => marks[k]);
 
   // small marks along the bottom, wrapping upward when a row is full
   const small = [];
   if (marks.spec) small.push({ key: "spec", w: 22 + marks.spec.text.length * 5.2 });
   ["airEligible", "inhalation", "heat"].forEach((key) => marks[key] && small.push({ key, w: marks[key].text.length * 9 * 0.62 + 10 }));
+  // "OVERPACK" is at least 12 mm (½ in) high: drawn larger than the other marks
+  if (marks.overpack) small.push({ key: "overpack", w: marks.overpack.text.length * 15 * 0.78 + 16 });
   const placed = [];
   let bx = x0 + 12;
   let by = y0 + H - 28 - wraps.length * 30;
@@ -346,7 +348,18 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
       {row}
 
       {placed.map((m) =>
-        m.key === "spec" ? (
+        m.key === "overpack" ? (
+          // the usual OVERPACK label: white lettering on red with a thin white border
+          <g key="overpack">
+            <title>{marks.overpack.detail}</title>
+            <rect x={m.x} y={m.y - 1} width={m.w} height={26} rx="2" fill="#c8102e" stroke="#7a0a1c" strokeWidth="0.8" />
+            <rect x={m.x + 2.5} y={m.y + 1.5} width={m.w - 5} height={21} rx="1" fill="none" stroke="#fff" strokeWidth="1" />
+            <text x={m.x + m.w / 2} y={m.y + 18} textAnchor="middle" fontSize="15" fontWeight="900" fill="#fff" letterSpacing="1.2" fontFamily="'Arial Black', Impact, sans-serif">
+              {marks.overpack.text}
+            </text>
+            <Callout n={num.overpack} x={m.x + m.w} y={m.y} />
+          </g>
+        ) : m.key === "spec" ? (
           <g key="spec">
             <title>{marks.spec.detail}</title>
             <circle cx={m.x + 9} cy={m.y + 9} r="9" fill="none" stroke="#000" strokeWidth="1.2" />
@@ -363,7 +376,7 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
           </g>
         ) : (
           <g key={m.key}>
-            <TextBox x={m.x} y={m.y + 1} text={marks[m.key].text} title={marks[m.key].detail} />
+            <TextBox x={m.x} y={m.y + 1} text={marks[m.key].text} title={marks[m.key].detail} size={m.size} />
             <Callout n={num[m.key]} x={m.x + m.w} y={m.y} />
           </g>
         )

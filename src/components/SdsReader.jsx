@@ -5,6 +5,7 @@ import { SECTIONS, parseSds, shippingHints } from "../utils/sds";
 import { sectionDetails, sentences } from "../utils/sdsDetails";
 import { QUESTION_BANK, askSds, matchQuestions, sectionTitle, suggestedQuestions } from "../utils/sdsAsk";
 import { pdfText } from "../utils/pdftext";
+import PdfLinkLoader from "./PdfLinkLoader";
 import "../Styles/sds.css";
 
 const NotFound = () => <span className="sds-missing">not found</span>;
@@ -513,6 +514,20 @@ const SdsReader = () => {
             {status}
           </p>
         )}
+        <PdfLinkLoader
+          what="SDS"
+          placeholder="https://…/safety-data-sheet.pdf"
+          onStatus={setStatus}
+          onText={(t, url) => {
+            if (t.replace(/\s/g, "").length < 200) {
+              setStatus("Almost no text in that PDF — it's probably a scanned image. This reader needs a PDF with selectable text.");
+              return;
+            }
+            setFileName(decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || url));
+            setText(t);
+            setStatus("");
+          }}
+        />
         <details className="sds-paste">
           <summary>Or paste the SDS text</summary>
           <textarea rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} aria-label="SDS text" placeholder="Paste the text of the SDS here" />

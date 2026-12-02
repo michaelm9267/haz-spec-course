@@ -4,6 +4,7 @@ import { loadRegulation, useRegulation } from "../regulations/RegulationContext"
 import { findEquivalent } from "../utils/hazard";
 import ItemPicker, { itemLabel } from "./ItemPicker";
 import { LEVELS, MODES, checkLoad } from "../utils/compatibility";
+import { useChapter3 } from "../utils/chapter3";
 import "../Styles/compatibility.css";
 
 // The load lives in the URL: ?reg=afman&mode=afman2&items=12,40e,77f  (e = excepted qty, f = fissile)
@@ -26,8 +27,11 @@ const LevelBadge = ({ level, long }) => (
 const Compatibility = () => {
   const { key, config, data } = useRegulation();
   const [params, setParams] = useSearchParams();
+  const [chapter3, setChapter3] = useChapter3();
   const reg = params.get("reg") || key;
-  const mode = MODES[params.get("mode")]?.regulation === key ? params.get("mode") : defaultMode(key);
+  // AFMAN: the shared "Chapter 3 mission" setting picks the rule set unless the link names one
+  const fallback = key === "afman" && chapter3 ? "afman3" : defaultMode(key);
+  const mode = MODES[params.get("mode")]?.regulation === key ? params.get("mode") : fallback;
   const stored = useMemo(() => parseItems(params.get("items")), [params]);
 
   const update = (changes) => {
@@ -79,7 +83,10 @@ const Compatibility = () => {
         {Object.entries(MODES)
           .filter(([, m]) => m.regulation === key)
           .map(([m, def]) => (
-            <button key={m} role="radio" aria-checked={m === mode} className={m === mode ? "active" : undefined} onClick={() => update({ reg: key, mode: m })}>
+            <button key={m} role="radio" aria-checked={m === mode} className={m === mode ? "active" : undefined} onClick={() => {
+                update({ reg: key, mode: m });
+                if (key === "afman") setChapter3(m === "afman3");
+              }}>
               {def.label}
             </button>
           ))}

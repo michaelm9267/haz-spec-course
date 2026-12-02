@@ -1,0 +1,136 @@
+/* Special permits page (reuses the SDS reader layout in sds.css) */
+.permits .permit-step {
+  font-size: 1.05rem;
+  margin: 0.25rem 0 0.6rem;
+}
+.permits .permit-step:not(:first-child) {
+  margin-top: 1.25rem;
+}
+.permit-find {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+.permit-find .decl-field {
+  min-width: 200px;
+}
+.permit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.permit-links a {
+  text-decoration: none;
+  display: inline-block;
+}
+.permit-library {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+.permit-glance h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.permit-glance h2 small {
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+.permit-expiry {
+  font-size: 0.75rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #fff;
+  background: #6b7280;
+}
+.permit-expiry.valid {
+  background: #2f7d32;
+}
+.permit-expiry.soon {
+  background: #b7791f;
+}
+.permit-expiry.expired {
+  background: #c8102e;
+}
+.permit-kind {
+  font-weight: 600;
+  margin: 0.25rem 0;
+}
+.permit-what {
+  margin: 0.5rem 0 0.75rem;
+}
+.permit-checklist {
+  padding-left: 1.1rem;
+  margin: 0.25rem 0;
+}
+.permit-checklist li {
+  margin-bottom: 0.35rem;
+}
+.permit-checklist small {
+  opacity: 0.75;
+}
+.permit-checklist li.warn {
+  color: #c8102e;
+  font-weight: 600;
+}
+.permit-paras {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.permit-paras li {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+  white-space: pre-line;
+}
+.permit-letter {
+  font-weight: 700;
+  min-width: 1.1rem;
+}
+.permit-exempt {
+  padding-left: 1.1rem;
+}
+.permit-exempt li {
+  margin-bottom: 0.7rem;
+}
+.permit-exempt li > span {
+  display: block;
+  font-size: 0.92rem;
+}
+.permit-normally {
+  opacity: 0.8;
+}
+.permit-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  padding: 0;
+}
+.permit-modes li {
+  border: 1px solid #1f3f6e;
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-weight: 600;
+}
+.permit-raw {
+  white-space: pre-wrap;
+  font-size: 0.82rem;
+  max-height: 22rem;
+  overflow: auto;
+}
+.permit-terms {
+  margin-top: 1rem;
+}
+.permit-terms summary {
+  cursor: pointer;
+  font-weight: 700;
+}

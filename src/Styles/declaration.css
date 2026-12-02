@@ -966,3 +966,157 @@
 .decl-intl-emergency > .decl-fields {
   margin-top: 8px;
 }
+
+/* ---------- cylinders in a box: package or overpack? ---------- */
+.cylhelp-pics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+.cylhelp-pics figure {
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border, #d0d5dc);
+  border-radius: 8px;
+  text-align: center;
+}
+.cylhelp-pic {
+  height: 130px;
+}
+.cylhelp-stamp {
+  width: 100%;
+  max-width: 240px;
+}
+.cylhelp-pics figcaption {
+  font-size: 0.85rem;
+  margin-top: 0.35rem;
+  text-align: left;
+}
+.cylhelp-steps li {
+  margin-bottom: 0.6rem;
+}
+.cylhelp-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+.cylhelp-choices button {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid #8a94a0;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f2933;
+  cursor: pointer;
+  font: inherit;
+}
+.cylhelp-choices button.on {
+  background: #1f3f6e;
+  border-color: #1f3f6e;
+  color: #fff;
+}
+.cylhelp-result.outer {
+  font-weight: 600;
+}
+.cylhelp-answer {
+  border-left: 4px solid #1f3f6e;
+  background: rgba(31, 63, 110, 0.07);
+  padding: 0.6rem 0.8rem;
+  border-radius: 4px;
+  margin: 0.5rem 0 0.75rem;
+}
+.cylhelp-answer.overpack {
+  border-left-color: #c8102e;
+  background: rgba(200, 16, 46, 0.07);
+}
+.cylhelp-answer.ask {
+  border-left-color: #b7791f;
+  background: rgba(183, 121, 31, 0.1);
+}
+.cylhelp-answer p {
+  margin: 0 0 0.5rem;
+}
+.cylhelp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  margin: 0.5rem 0;
+}
+.cylhelp-table th,
+.cylhelp-table td {
+  border: 1px solid var(--border, #d0d5dc);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+@media print {
+  .cylhelp {
+    display: none;
+  }
+}
+
+/* ---------- AFMAN Chapter 3 mission toggle ---------- */
+.chapter3-toggle {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.chapter3-toggle.on {
+  border-color: #b7791f;
+  background: rgba(183, 121, 31, 0.08);
+}
+.chapter3-toggle label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+}
+.chapter3-toggle small {
+  color: var(--text-muted);
+}
+.chapter3-help summary {
+  cursor: pointer;
+  font-weight: 500;
+  margin-top: 4px;
+}
+.chapter3-help h4 {
+  margin: 10px 0 4px;
+}
+.chapter3-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.9rem;
+}
+.chapter3-list li {
+  margin-bottom: 4px;
+}
+.chapter3-note {
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  margin: 8px 0 0;
+}
+.chapter3-decl ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.decl-link {
+  background: none;
+  border: none;
+  padding: 2px 0;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+}
+@media print {
+  .chapter3-toggle,
+  .chapter3-decl {
+    display: none;
+  }
+}

@@ -1,48 +1,20 @@
 import React from "react";
-import { assetUrl } from "../../utils/hazard";
-import { afmanManualUrl } from "../../regulations/afman";
 
-const TOPICS = [
-  "Disclaimer",
-  "Packaging Hierarchy",
-  "Important Definitions",
-  "Chapter 3 Movement",
-  "Types of Packaging",
-  "Item Table",
-  "Special Provisions",
-  "Hazardous Substances",
-  "Excepted Quantities",
-  "Limited Quantities",
-  "Marking",
-  "Labeling",
-  "Compatibility",
-  "Certifying",
-  "Questions",
-];
-
-const IntroductionSlide = () => (
-  <div>
-    <h1>Welcome to the Hazmat Specialist Course</h1>
-    <hr />
-    <div className="two-col">
-      <div>
-        <h3>Overview</h3>
-        <ul className="topic-list">
-          {TOPICS.map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
+export default function IntroductionSlide() {
+  return (
+    <>
+      <h2>Navigate AFMAN 24-604</h2>
+      <p className="course-lead">Practice the lookups an Air Force increment monitor uses to review a hazardous materials increment and explain where each requirement comes from.</p>
+      <h3>Two-day course plan</h3>
+      <ul className="course-steps">
+        <li><strong>Day 1, slides 1–39.</strong> Work through Chapters 1–3 and the preparation and item lookup process. Use the contents and subject index, follow Table A4.1 cross-references, and finish with a paired lookup drill.</li>
+        <li><strong>Day 2, slides 40–75.</strong> Follow the remaining class attachments and review markings, labels, declarations, compatibility, inspection, and briefing. Finish with the increment capstone and the open-manual assessment.</li>
+      </ul>
+      <div className="course-practice">
+        <h3>How to take this course</h3>
+        <p>Keep the official AFMAN open in another tab. On each slide, locate the source and write down your answer before revealing the debrief. During paired exercises, compare the citations you found. The final knowledge check has 15 questions, with a target of 12 correct answers with citations (80%).</p>
+        <p>Your score is for practice. Technical specialist designation and training requirements are in Attachment 25.</p>
       </div>
-      <img src={assetUrl("images/hazphoto.png")} alt="Hazardous materials packages" />
-    </div>
-
-    <div className="callout">
-      <strong>Objective:</strong> By the end of this course, given a copy of{" "}
-      <a href={afmanManualUrl} target="_blank" rel="noreferrer">AFMAN 24-604</a>,
-      students should be able to complete a 15-question test and achieve 80% with no instructor
-      assistance.
-    </div>
-  </div>
-);
-
-export default IntroductionSlide;
+    </>
+  );
+}

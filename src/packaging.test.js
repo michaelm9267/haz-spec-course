@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import App from "./App";
 import { loadRegulation } from "./regulations/RegulationContext";
-import { containersFor, declarationLines, defaultState, hazardLabels, newPackage, packagingPlan, withPackages } from "./utils/packaging";
-import { blankDeclaration, newLine } from "./utils/declaration";
+import { containersFor, cylinderBox, declarationLines, defaultState, hazardLabels, newPackage, packagingPlan, withPackages } from "./utils/packaging";
+import { blankDeclaration, newLine, packagesText } from "./utils/declaration";
 
 let afman;
 let cfr;
@@ -139,7 +139,7 @@ describe("container types", () => {
     expect(containersFor("liquid")).not.toContain("1A2");
     expect(containersFor("solid")).toEqual(expect.arrayContaining(["4G", "1A2", "1H2", "1G"]));
     expect(containersFor("solid")).not.toContain("1A1");
-    expect(containersFor("gas")).toEqual(["cyl"]);
+    expect(containersFor("gas")).toEqual(["cyl", "cylWood", "cylFiber"]);
   });
 
   test("a liquid in a closed-head drum is a single packaging: liquid spec mark, no arrows or AIR ELIGIBLE", () => {
@@ -310,5 +310,85 @@ describe("limited quantity suggestion", () => {
     expect(within(card).getByLabelText(/Ship as a limited quantity/)).toBeChecked();
     expect(within(card).queryByText(/Suggested: ship as a limited quantity/)).not.toBeInTheDocument();
     expect(within(card).getByText("Limited quantity mark with “Y”")).toBeInTheDocument();
+  });
+});
+
+describe("gas cylinders in a box (UN1013 carbon dioxide)", () => {
+  const boxed = (data, o) => {
+    const item = find(data, "UN1013");
+    return [item, pkg(item, { container: "cylWood", innerQty: "25", unit: "kg", cylPerBox: "2", count: "1", ...o })];
+  };
+
+  test("physical state stays gas; the box choices are on offer", () => {
+    const [item, p] = boxed(afman, {});
+    expect(defaultState(item)).toBe("gas");
+    expect(cylinderBox(p)).toEqual({ perBox: 2, spec: "", forcedOuter: false, role: "" });
+  });
+
+  test("box as the outer packaging: valve protection (A3.3.2.3.2), quantity per box, wooden box on the declaration", () => {
+    const [item, p] = boxed(afman, { cylSpec: "DOT 3AA", cylRole: "outer" });
+    const plan = packagingPlan(item, p, { regKey: "afman", mode: "airCao" });
+    expect(plan.shape).toBe("box");
+    expect(plan.quantity.text).toBe("50 kg");
+    expect(plan.packaging.some((x) => x.cite.includes("A3.3.2.3.2"))).toBe(true);
+    expect(keys(plan.marks)).toEqual(["psn", "address"]);
+    expect(plan.labels.map((l) => l.code)).toEqual(["2.2"]);
+    const { lines } = declarationLines([p], { [item.id]: item }, { regKey: "afman", mode: "airCao" });
+    expect(lines[0]).toMatchObject({ packages: "1", packageType: "Wooden box", quantity: "50" });
+    expect(lines[0].overpack).toBeUndefined();
+  });
+
+  test("specs that need an outer packaging (DOT 3E, 39 …) force the box to be the package (A3.3.2.7)", () => {
+    const [item, p] = boxed(afman, { cylSpec: "DOT 3E", cylRole: "overpack" });
+    expect(cylinderBox(p).role).toBe("outer");
+    const plan = packagingPlan(item, p, { regKey: "afman", mode: "airCao" });
+    expect(plan.packaging.some((x) => x.cite.includes("A3.3.2.7"))).toBe(true);
+    // 49 CFR: the box says the cylinders inside meet their specification
+    const [citem, cp] = boxed(cfr, { cylSpec: "DOT 39" });
+    expect(keys(packagingPlan(citem, cp, { regKey: "cfr", mode: "highway" }).marks)).toContain("innerSpec");
+  });
+
+  test("overpack: OVERPACK mark (A14.3.7); cylinders are the packages with “Overpack Used” (Key 16.1.6)", () => {
+    const [item, p] = boxed(afman, { cylSpec: "DOT 3AA", cylRole: "overpack", count: "2" });
+    const plan = packagingPlan(item, p, { regKey: "afman", mode: "airCao" });
+    expect(keys(plan.marks)).toEqual(["psn", "address", "overpack"]);
+    expect(plan.quantity.text).toBe("25 kg");
+    const { lines } = declarationLines([p], { [item.id]: item }, { regKey: "afman", mode: "airCao" });
+    expect(lines[0]).toMatchObject({ packages: "4", packageType: "Cylinder", quantity: "25", overpack: "2 Overpacks Used" });
+    expect(packagesText(lines[0])).toBe("4 Cylinder × 25 kg, 2 Overpacks Used");
+  });
+
+  test("the page: choose the wooden box, cylinders per box, spec and what the box does", async () => {
+    await act(() => loadRegulation("afman"));
+    localStorage.setItem("hazref.regulation", "afman");
+    window.location.hash = "#/packaging";
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("Add a material to package"), { target: { value: "UN1013" } });
+    fireEvent.click((await screen.findAllByRole("button", { name: /UN1013/ }))[0]);
+    const card = await screen.findByRole("region", { name: /UN1013/ });
+    expect(within(card).getByLabelText(/^Physical state/)).toHaveValue("gas");
+    expect(within(card).queryByLabelText(/^Cylinders in each box/)).not.toBeInTheDocument();
+    fireEvent.change(within(card).getByLabelText(/^Packaging/), { target: { value: "cylWood" } });
+    fireEvent.change(within(card).getByLabelText(/^Cylinders in each box/), { target: { value: "2" } });
+    fireEvent.change(within(card).getByLabelText(/^What the box does/), { target: { value: "overpack" } });
+    const drawing = within(card).getByRole("img", { name: /Illustration of the package/ });
+    expect(drawing.textContent).toContain("OVERPACK");
+    // the helper: caps on and each cylinder ready to ship → overpack; bare valves → the box is the package
+    fireEvent.change(within(card).getByLabelText(/^What the box does/), { target: { value: "" } });
+    fireEvent.click(within(card).getByRole("radio", { name: "Yes, every one" }));
+    fireEvent.click(within(card).getByRole("radio", { name: "Yes, the box only groups them" }));
+    expect(within(card).getByText("It's an overpack.")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("radio", { name: "No, the valves are bare" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Use this answer" }));
+    expect(within(card).getByLabelText(/^What the box does/)).toHaveValue("outer");
+    fireEvent.change(within(card).getByLabelText(/^Cylinder specification/), { target: { value: "DOT 39" } });
+    expect(within(card).getByLabelText(/^What the box does/)).toBeDisabled();
+    expect(within(card).getByLabelText(/^What the box does/)).toHaveValue("outer");
+  });
+
+  test("not said what the box does: a warning that says what to check", () => {
+    const [item, p] = boxed(afman, {});
+    const plan = packagingPlan(item, p, { regKey: "afman", mode: "airCao" });
+    expect(plan.warnings.join(" ")).toMatch(/stamped on the shoulder/);
   });
 });

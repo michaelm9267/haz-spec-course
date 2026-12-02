@@ -258,7 +258,7 @@ const LEVEL = { purged: 0, residual: 1, quarter: 2, half: 3, threeQuarter: 4, fu
  * The rules for an article as prepared: { steps, warnings, notes, nonRegulated }.
  * steps: [{ text, cite }] what to do; warnings: problems with what was entered.
  */
-export function articleRules(item, pkg, { regKey, mode }) {
+export function articleRules(item, pkg, { regKey, mode, chapter3 = false }) {
   const kind = articleKind(item);
   const air = regKey !== "cfr" || mode === "airPax" || mode === "airCao";
   const fk = fuelKind(kind);
@@ -284,7 +284,8 @@ export function articleRules(item, pkg, { regKey, mode }) {
   // drained and purged, no battery, nothing else: not regulated
   const nonRegulated = fk && fuel === "purged" && (battery === "none" || battery === "dry") && kind !== "machinery";
 
-  if (regKey === "afman") afmanRules({ kind, fk, fuel, battery, lithium, onPallet, step, warnings, notes });
+  if (regKey === "afman")
+    afmanRules({ kind, fk, fuel, battery, lithium, onPallet, step, warnings, notes, chapter3, wheeled: Boolean(pkg.wheeled), onRamp: Boolean(pkg.onRamp), description: pkg.description || "" });
   else cfrRules({ kind, fk, fuel, battery, lithium, air, mode, step, warnings, notes, item, regKey, diesel: pkg.diesel });
 
   if (!(pkg.description || "").trim())
@@ -425,7 +426,7 @@ function machineryRules({ air, step, regKey, ref }) {
   if (regKey === "cfr" && !air) step("On the shipping paper, the quantity is the aggregate or estimated net mass of all the hazardous materials.", c("(d)"));
 }
 
-function afmanRules({ kind, fk, fuel, battery, lithium, onPallet, step, warnings, notes }) {
+function afmanRules({ kind, fk, fuel, battery, lithium, onPallet, step, warnings, notes, chapter3, wheeled, onRamp, description }) {
   if (kind === "machinery") {
     step(
       "Only for apparatus or machinery with hazardous material as an integral component (or parts normally part of an end item, e.g. fuel tanks or bladders shipped separately). Not for items that have their own entry in Table A4.1.",
@@ -447,16 +448,30 @@ function afmanRules({ kind, fk, fuel, battery, lithium, onPallet, step, warnings
   step("Prepare it according to the vehicle or equipment service / technical manual.", kind === "vehicleLiquid" || kind === "vehicleGas" ? "AFMAN 24-604, A13.4.1" : kind === "battery" ? "A13.6.1" : kind === "engineGas" ? "A6.27.1" : kind === "engineOther" ? "A13.20.1" : "A7.11.1");
 
   if (kind === "vehicleLiquid") {
-    step(
-      "Each liquid fuel tank no more than one-half full (determine operational needs per A3.3.3.4). Drain (and purge if required) instead when the technical manual requires it, when the unit may leak or spill (A3.3.3.6), when it's on the cargo ramp and the tank opening can't be on the high side, when palletized or on a trailer, and in a freight container.",
-      "A13.4.2–A13.4.2.4, A13.4.2.10"
-    );
-    step(
-      "Under Chapter 3: no more than three-fourths full per tank (one-half on the cargo ramp or aircraft with a steep angle of ascent). Boats and watercraft on trailers or pallets: drain as far as possible. Helicopters and aircraft: no more than 150 gallons or three-fourths full per tank, whichever is less. Fuel servicing vehicles: tank and lines purged or drained to no more than 5 gallons.",
-      "A13.4.2.5–A13.4.2.7, A13.4.2.11"
-    );
-    if (LEVEL[fuel] > LEVEL.half) warnings.push("More than one-half tank: only allowed under Chapter 3 (no more than three-fourths full, one-half on the ramp). Otherwise reduce the fuel to one-half tank or less (A13.4.2).");
-    if (fuel === "full") warnings.push("More than three-fourths full isn't allowed (A13.4.2.5.1).");
+    if (chapter3) {
+      step(
+        `Chapter 3: each liquid fuel tank no more than ${onRamp ? "one-half full (on the cargo ramp or an aircraft with a steep angle of ascent such as KC-10, KC-135, KC-46)" : "three-fourths full (one-half when on the cargo ramp or on an aircraft with a steep angle of ascent, e.g. KC-10, KC-135, KC-46)"}. Ship only the fuel the mission needs (A3.3.3.4). M998-series HMMWVs may face aft on the ramp with the tank opening low: JP-8 or diesel, no more than one-half tank.`,
+        "AFMAN 24-604, A13.4.2.5"
+      );
+      step(
+        "Still drain (and purge if required) when the technical manual requires it or the unit may leak or spill (A3.3.3.6); palletized or on a trailer: drain. Boats and watercraft on trailers or pallets: integral tanks up to three-fourths full. Helicopters and aircraft: no more than 150 gallons or three-fourths full per tank, whichever is less (one-half on the ramp).",
+        "A13.4.2.1–A13.4.2.2, A13.4.2.4, A13.4.2.6–A13.4.2.7"
+      );
+    } else {
+      step(
+        "Each liquid fuel tank no more than one-half full (determine operational needs per A3.3.3.4). Drain (and purge if required) instead when the technical manual requires it, when the unit may leak or spill (A3.3.3.6), when it's on the cargo ramp and the tank opening can't be on the high side, when palletized or on a trailer, and in a freight container.",
+        "A13.4.2–A13.4.2.4, A13.4.2.10"
+      );
+    }
+    const limit = chapter3 ? (onRamp ? LEVEL.half : LEVEL.threeQuarter) : LEVEL.half;
+    if (LEVEL[fuel] > limit)
+      warnings.push(
+        chapter3
+          ? onRamp
+            ? "Chapter 3, on the cargo ramp or a steep-ascent aircraft: no more than one-half full per tank (A13.4.2.5.2)."
+            : "Chapter 3: no more than three-fourths full per tank (A13.4.2.5.1)."
+          : "More than one-half tank isn't allowed (A13.4.2). Only an approved Chapter 3 mission allows up to three-fourths: tick “Chapter 3 mission” if yours is."
+      );
     if (onPallet && LEVEL[fuel] > LEVEL.residual) warnings.push("Palletized or on a trailer: drain the fuel tanks (A13.4.2.4), unless palletized only for the aircraft's subfloor requirements.");
   }
   if (kind === "vehicleGas") {
@@ -472,15 +487,30 @@ function afmanRules({ kind, fk, fuel, battery, lithium, onPallet, step, warnings
       `Drain the fuel completely: up to 500 mL (17 oz) may stay in the engine components and fuel lines if all lines and fuel tanks are securely closed. Drain and purge when the technical manual requires it.${kind === "engineLiquid" ? " Check the vent caps on diesel generators with vertical, mast-type fuel vents are serviceable, installed and secure." : ""}`,
       p
     );
+    const hobart = kind === "engineLiquid" && /hobart/i.test(description);
     step(
-      "Large fuel systems that can't be drained to 500 mL: no free-standing liquid left in the tank, lines or system. Under Chapter 3, wheeled engine-powered SE may have up to one-half tank (non-wheeled: 500 mL). Single-axle equipment loaded with the tongue on the floor: drain completely. Damaged or inoperable engines: drain as far as possible and plug, cap and cover every opening.",
-      `${p}.1–${p}.4`
+      "Large fuel systems that can't be drained to 500 mL: no free-standing liquid left in the tank, lines or system. Single-axle equipment loaded with the tongue on the floor: drain completely. Damaged or inoperable engines: drain as far as possible and plug, cap and cover every opening.",
+      `${p}.1, ${p}.3–${p}.4`
     );
+    if (chapter3)
+      step(
+        wheeled
+          ? `Chapter 3: wheeled engine-powered SE may have up to one-half tank${hobart ? " — the Hobart-86 (all models) no more than one-quarter tank, loaded with the filler neck facing forward" : " (Hobart-86: one-quarter, filler neck forward)"}. Ship only the minimum fuel the mission needs, tanks securely closed.`
+          : "Chapter 3 relief is for wheeled SE only: non-wheeled engine-powered SE still drains to no more than 500 mL (17 oz).",
+        `${p}.2`
+      );
     if (kind === "engineLiquid")
       step("Engines and generators integrally mounted on a vehicle, trailer, container or transporter and needed to operate during onload/offload may be no more than one-half full.", "A7.11.2.11");
-    if (LEVEL[fuel] > LEVEL.residual)
+    const engineLimit = chapter3 && wheeled ? (hobart ? LEVEL.quarter : LEVEL.half) : LEVEL.residual;
+    if (LEVEL[fuel] > engineLimit)
       warnings.push(
-        `More than 500 mL of fuel: drain it, unless it's wheeled SE under Chapter 3 or a generator integrally mounted and needed for onload/offload (no more than one-half tank) (${p}).`
+        chapter3 && wheeled
+          ? hobart
+            ? `Hobart-86 under Chapter 3: no more than one-quarter tank (${p}.2).`
+            : `Chapter 3 wheeled SE: no more than one-half tank (${p}.2).`
+          : chapter3
+            ? `Non-wheeled SE: drain to 500 mL even under Chapter 3 (${p}.2), unless it's a generator integrally mounted and needed for onload/offload (one-half tank, A7.11.2.11). Tick “Wheeled” if it's on wheels.`
+            : `More than 500 mL of fuel: drain it, unless it's a generator integrally mounted and needed for onload/offload (no more than one-half tank). Wheeled SE may keep one-half tank only on an approved Chapter 3 mission (${p}).`
       );
     if (LEVEL[fuel] > LEVEL.half) warnings.push("More than one-half tank isn't allowed for engines and machinery.");
   }
@@ -499,7 +529,7 @@ function afmanRules({ kind, fk, fuel, battery, lithium, onPallet, step, warnings
 
   if (kind?.startsWith("vehicle"))
     step(
-      "Installed accessorial hazards (fire extinguishers, jerricans …) in approved holders designed for the vehicle; don't store other hazardous materials in the vehicle's racks or containers. Engines and generators mounted on the vehicle for convenience: drain as far as possible (no more than 17 oz). Use UN specification packaging (e.g. jerricans) for spare fuel.",
+      `Installed accessorial hazards (fire extinguishers, jerricans …) in approved holders designed for the vehicle; don't store other hazardous materials in the vehicle's racks or containers. Engines and generators that are part of an M-Series vehicle: drain to no more than 17 oz${chapter3 ? " (Chapter 3: up to one-half tank)" : ""}; mounted only for convenience: always drain as far as possible. Use UN specification packaging (e.g. jerricans) for spare fuel.`,
       "A13.4.3–A13.4.3.4"
     );
 

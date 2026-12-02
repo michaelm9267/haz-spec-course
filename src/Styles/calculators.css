@@ -337,3 +337,37 @@
   color: var(--text-muted);
   font-size: 0.9rem;
 }
+
+/* ---- gas bottle conversion ---- */
+.calc-unit {
+  align-self: center;
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.calc-field .calc-error {
+  color: var(--danger, #c8102e);
+  font-weight: 600;
+}
+.calc-field.has-error input {
+  border-color: var(--danger, #c8102e);
+}
+.bottle-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.bottle-primary {
+  border-left-width: 6px;
+}
+.bottle-primary .calc-result-value {
+  font-size: 1.9rem;
+}
+@media (max-width: 600px) {
+  .bottle-actions {
+    justify-content: stretch;
+  }
+  .bottle-actions button {
+    width: 100%;
+  }
+}

@@ -10,7 +10,9 @@ import ShippersDeclaration from "./components/ShippersDeclaration.jsx";
 import DodaacLookup from "./components/DodaacLookup.jsx";
 import PackagingGuide from "./components/PackagingGuide.jsx";
 import SdsReader from "./components/SdsReader.jsx";
+import SpecialPermits from "./components/SpecialPermits";
 import NotFound from "./components/NotFound.jsx";
+import { courseAvailable } from "./utils/courseAvailability";
 
 /** "/" goes to the tables for the last-used regulation. */
 const Home = () => {
@@ -37,13 +39,17 @@ function App() {
         <Layout>
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/course" element={<Course />} />
+            <Route
+              path="/course"
+              element={courseAvailable ? <Course /> : <p className="status">The course is still in development.</p>}
+            />
             <Route path="/calculators" element={<Calculators />} />
             <Route path="/compatibility" element={<Compatibility />} />
             <Route path="/declaration" element={<ShippersDeclaration />} />
             <Route path="/dodaac" element={<DodaacLookup />} />
             <Route path="/packaging" element={<PackagingGuide />} />
             <Route path="/sds" element={<SdsReader />} />
+            <Route path="/permits" element={<SpecialPermits />} />
             <Route path="/:reg" element={<RegulationPage><HazTables /></RegulationPage>} />
             <Route path="/:reg/item/:id" element={<RegulationPage><HazardInfo /></RegulationPage>} />
             <Route path="*" element={<NotFound />} />

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import LithiumCalculator from "./LithiumCalculator";
 import CellCalculator from "./CellCounter";
+import BottleConversion from "./BottleConversion";
 import { useRegulation } from "../regulations/RegulationContext";
 import { CYLINDERS, GAS_DATA, PRESSURE_UNITS, VOLUME_UNITS, cylinderContents, fToC, gasState } from "../utils/gas";
 import "../Styles/calculators.css";
@@ -375,6 +376,7 @@ const CylinderCalculator = () => {
 // One tab per calculator; the open one is in the URL (?calc=lithium) so links can go straight to it.
 const CALCULATORS = [
   { key: "cylinder", label: "Gas cylinder contents", Component: CylinderCalculator },
+  { key: "bottle", label: "Gas bottle conversion", Component: BottleConversion },
   { key: "lithium", label: "Lithium battery content", Component: LithiumCalculator },
   { key: "cells", label: "Battery cells", Component: CellCalculator },
 ];

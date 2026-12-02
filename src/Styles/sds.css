@@ -383,3 +383,22 @@
 .sds-ask-form {
   align-items: flex-start;
 }
+
+/* read a PDF from a link (SDS reader, special permits) */
+.pdf-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+  margin: 0.75rem 0;
+}
+.pdf-link .decl-field {
+  flex: 1 1 280px;
+}
+.pdf-link a {
+  text-decoration: none;
+}
+.pdf-link-hint {
+  flex-basis: 100%;
+  opacity: 0.75;
+}

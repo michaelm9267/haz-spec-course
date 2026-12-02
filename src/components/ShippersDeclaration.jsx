@@ -25,6 +25,8 @@ import { division } from "../utils/quantities";
 import { fedexService } from "../utils/fedex";
 import { CONTAINERS } from "../utils/packaging";
 import FedexToggle from "./FedexToggle";
+import Chapter3Toggle from "./Chapter3Toggle";
+import { useChapter3 } from "../utils/chapter3";
 import AssetPicker from "./AssetPicker";
 import { articleKind, assetType, defaultArticle, fuelOptions, handlingLine } from "../utils/articles";
 import ArticleDetails from "./ArticleDetails";
@@ -57,6 +59,13 @@ export const saveDraft = (reg, decl) => {
     // storage unavailable; the form still works for this visit
   }
 };
+
+/** Chapter 3 / mobility: classified departure or destination (A17.3.4.1). */
+const WorldwideMobility = ({ onUse, what = "location" }) => (
+  <button type="button" className="decl-link" onClick={onUse} title="AFMAN 24-604 A17.3.4.1 and Table A17.1 Keys 1, 2, 8, 9: for a classified location">
+    Classified {what}: use WORLDWIDE MOBILITY
+  </button>
+);
 
 const Field = ({ label, children, wide, hint }) => (
   <label className={`decl-field${wide ? " wide" : ""}`}>
@@ -124,6 +133,11 @@ const LineEditor = ({ index, line, item, regKey, ergInfo, onChange, onRemove }) 
         ) : (
           <Field label="Package type">
             <input list="decl-package-types" value={line.packageType} onChange={set("packageType")} />
+          </Field>
+        )}
+        {!line.article && (
+          <Field label="Overpack" hint="When the packages are in an overpack: “Overpack Used” (number of overpacks if more than one).">
+            <input value={line.overpack || ""} onChange={set("overpack")} placeholder="e.g. Overpack Used" list="decl-overpack" />
           </Field>
         )}
         <Field label={line.article ? "Weight of each item" : "Quantity per package"}>
@@ -251,6 +265,7 @@ const EmergencyNumberSelect = ({ phone, auto, onChange, label = "Choose a 24-hou
 
 const ShippersDeclaration = () => {
   const { key, config, data } = useRegulation();
+  const [chapter3] = useChapter3();
   // Each regulation keeps its own draft; the draft is stored with the regulation it belongs to.
   const [draft, setDraft] = useState(() => ({ reg: key, decl: loadDraft(key) }));
   const [generated, setGenerated] = useState(null);
@@ -315,6 +330,7 @@ const ShippersDeclaration = () => {
   const additionalInfo = decl.additionalInfo ?? autoHandling;
   const resolved = {
     ...decl,
+    chapter3: key === "afman" && chapter3,
     additionalInfo,
     emergencyPhone: decl.emergencyPhone || auto.phone,
     emergencyPhoneIntl: decl.international ? decl.emergencyPhoneIntl || autoIntl.phone : "",
@@ -400,6 +416,7 @@ const ShippersDeclaration = () => {
               <span>Shipper (name and address)</span>
               <textarea rows={4} value={decl.shipper} onChange={set("shipper")} />
             </label>
+            {isAfman && chapter3 && <WorldwideMobility what="shipper" onUse={() => setDecl({ ...decl, shipper: "WORLDWIDE MOBILITY" })} />}
             <DodaacPicker
               label="Fill shipper from a DoDAAC"
               placeholder="Fill from DoDAAC: code, unit, base or ZIP"
@@ -411,6 +428,7 @@ const ShippersDeclaration = () => {
               <span>Consignee (name and address)</span>
               <textarea rows={4} value={decl.consignee} onChange={set("consignee")} />
             </label>
+            {isAfman && chapter3 && <WorldwideMobility what="consignee" onUse={() => setDecl({ ...decl, consignee: "WORLDWIDE MOBILITY" })} />}
             <DodaacPicker
               label="Fill consignee from a DoDAAC"
               placeholder="Fill from DoDAAC: code, unit, base or ZIP"
@@ -454,12 +472,18 @@ const ShippersDeclaration = () => {
               <input value={decl.tcn || ""} onChange={set("tcn")} />
             </Field>
           )}
-          <Field label={isAfman || isAir(decl) ? "Airport of departure" : "Origin"}>
-            <input value={decl.departure} onChange={set("departure")} />
-          </Field>
-          <Field label={isAfman || isAir(decl) ? "Airport of destination" : "Destination"}>
-            <input value={decl.destination} onChange={set("destination")} />
-          </Field>
+          <div className="decl-field">
+            <Field label={isAfman || isAir(decl) ? "Airport of departure" : "Origin"}>
+              <input value={decl.departure} onChange={set("departure")} />
+            </Field>
+            {isAfman && chapter3 && <WorldwideMobility what="departure airport" onUse={() => setDecl({ ...decl, departure: "WORLDWIDE MOBILITY" })} />}
+          </div>
+          <div className="decl-field">
+            <Field label={isAfman || isAir(decl) ? "Airport of destination" : "Destination"}>
+              <input value={decl.destination} onChange={set("destination")} />
+            </Field>
+            {isAfman && chapter3 && <WorldwideMobility what="destination airport" onUse={() => setDecl({ ...decl, destination: "WORLDWIDE MOBILITY" })} />}
+          </div>
           <Field label="Date">
             <input type="date" value={decl.date} onChange={set("date")} />
           </Field>
@@ -470,7 +494,21 @@ const ShippersDeclaration = () => {
             <input type="checkbox" checked={!!decl.international} onChange={set("international")} /> International shipment
           </label>
           {!isAfman && <FedexToggle checked={!!decl.fedex} onChange={set("fedex")} service={fedexService(key, decl.mode)} />}
+          {isAfman && <Chapter3Toggle compact />}
         </div>
+        {isAfman && chapter3 && (
+          <div className="chapter3-decl note" role="note">
+            <strong>Chapter 3 / mobility declaration (A17.3):</strong>
+            <ul>
+              <li>Complete and sign at least two copies: one with the aircraft manifest, one for the originating station file (A17.3.1).</li>
+              <li>One declaration may list several hazardous materials shipped under one mobility TCN, except radioactive material (A17.3.2, A17.3.4.4).</li>
+              <li>Key 5: the TCN (A17.3.4.2).</li>
+              <li>Keys 1 and 2 (shipper, consignee) and 8 and 9 (departure, destination airports): the address or the three-letter airport code or name — or “WORLDWIDE MOBILITY” for any of them that is classified (A17.3.4.1; Table A17.1, Keys 1, 2, 8, 9).</li>
+              <li>Hand-carried basic combat load / individual issue (3.5) needs no declaration (A17.3.3, 3.5.1.10).</li>
+              <li>Diverting to non-tactical airlift without a new declaration: only if everything is compatible under Tables A18.1/A18.2 and fuel levels meet non-tactical limits (A17.3.5).</li>
+            </ul>
+          </div>
+        )}
       </section>
 
       <section className="calc-card no-print">
@@ -483,6 +521,11 @@ const ShippersDeclaration = () => {
         />
         <datalist id="decl-package-types">
           {[...new Set([...PACKAGE_TYPES, ...Object.values(CONTAINERS).map((c) => c.declarationType)])].map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+        <datalist id="decl-overpack">
+          {["Overpack Used", "All Packed in One Wooden Box", "All Packed in One Fiberboard Box"].map((p) => (
             <option key={p} value={p} />
           ))}
         </datalist>

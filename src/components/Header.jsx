@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SearchResults from "./SearchResults";
 import { REGULATIONS, useRegulation } from "../regulations/RegulationContext";
+import { courseAvailable } from "../utils/courseAvailability";
 import "../Styles/header.css";
 
 const MAX_RESULTS = 20;
@@ -159,13 +160,22 @@ const Header = () => {
             <NavLink to="/sds">SDS Reader</NavLink>
           </li>
           <li>
+            <NavLink to="/permits">Special Permits</NavLink>
+          </li>
+          <li>
             <NavLink to="/dodaac">DoDAAC</NavLink>
           </li>
           <li>
             <NavLink to="/calculators">Calculators</NavLink>
           </li>
           <li>
-            <NavLink to="/course">Course</NavLink>
+            {courseAvailable ? (
+              <NavLink to="/course">Course</NavLink>
+            ) : (
+              <span className="nav-disabled" role="link" aria-disabled="true" aria-label="Course (in development)" title="Course in development">
+                Course
+              </span>
+            )}
           </li>
         </ul>
       </nav>

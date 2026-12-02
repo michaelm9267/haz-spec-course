@@ -176,7 +176,9 @@ export const packagesText = (line) => {
   const q = num(line.quantity);
   if (!p) return "";
   const qty = q ? ` × ${fmt(q)} ${line.unit}` : "";
-  return line.article ? `${p} × ${line.packageType}${qty}` : `${p} ${line.packageType}${qty}`;
+  // AFMAN Table A17.1 Key 16.1.6 / IATA: "Overpack Used" after the packages it holds
+  const over = line.overpack?.trim() ? `, ${line.overpack.trim()}` : "";
+  return line.article ? `${p} × ${line.packageType}${qty}${over}` : `${p} ${line.packageType}${qty}${over}`;
 };
 
 /** 49 CFR basic description in § 172.202 order, with RQ in front (§ 172.203(c)). */
@@ -196,6 +198,8 @@ export const additionalDescription = (line, item, decl) => {
 };
 
 // ---------- checks ----------
+
+const classNum7 = (item) => division(item.hazardClass)?.[0] === "7";
 
 export const parseLimit = (s) => {
   const m = /^([\d.]+)\s*(kg|L|g|mL)\b/i.exec((s || "").trim());
@@ -226,6 +230,12 @@ export function checkDeclaration(decl, items, regKey, substances = [], erg = nul
   if (regKey === "cfr" && lines.length && !decl.ergOnForm)
     add("warn", "ERG guides aren't printed on the form: keep the emergency response information (e.g. the ERG guide pages) with the shipping paper (§ 172.602).");
 
+  // AFMAN Chapter 3 / mobility (A17.3)
+  if (regKey === "afman" && decl.chapter3) {
+    if (!(decl.reference || "").trim()) add("warn", "Chapter 3 / mobility: enter the transportation control number (TCN) in Key 5 (A17.3.4.2, DTR 4500.9-R Part III, Appendix H).");
+    if (lines.some(({ item }) => classNum7(item)) && lines.some(({ item }) => !classNum7(item))) add("warn", "Radioactive material can't share a Chapter 3 / mobility declaration with other materials: use a separate Shipper's Declaration for it (A17.3.2).");
+  }
+
   const substanceMap = new Map(substances.map((s) => [s.substance.toLowerCase(), s]));
   // FedEx carrier rules (49 CFR or IATA; AFMAN shipments go on military aircraft)
   const fedex = regKey !== "afman" && Boolean(decl.fedex);
@@ -243,7 +253,12 @@ export function checkDeclaration(decl, items, regKey, substances = [], erg = nul
     if (!num(line.quantity)) add("error", `${label}: enter the quantity per package.`);
     if (division(item.hazardClass)?.[0] === "1" && !line.netExplosive) add("warn", `${label}: enter the net explosive weight (NEW) for Class 1.`);
     if (regKey === "afman" && item.cargoOnly && decl.mode === "airPax")
-      add("error", `${label}: this entry is limited to cargo aircraft only (special provisions ${item.provisionCodes.filter((c) => /^P[1-4]$/.test(c)).join(", ")}). Select "Cargo aircraft only".`);
+      add(
+        "error",
+        decl.chapter3
+          ? `${label}: Cargo Aircraft Only entry. On a Chapter 3 mission it may fly with unit participants (3.6), but Key 7 must still show Cargo Aircraft Only (A17.3.4.3). Select "Cargo aircraft only".`
+          : `${label}: this entry is limited to cargo aircraft only (special provisions ${item.provisionCodes.filter((c) => /^P[1-4]$/.test(c)).join(", ")}). Select "Cargo aircraft only".`
+      );
 
     if (regKey === "iata" && !line.packing.trim())
       add("error", `${label}: enter the IATA packing instruction (e.g. 353, Y341) from the current DGR.`);

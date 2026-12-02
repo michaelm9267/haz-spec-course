@@ -9,6 +9,9 @@ import {
   CONTAINERS,
   containerOf,
   containersFor,
+  CYLINDER_BOX_ROLES,
+  CYLINDER_SPECS,
+  cylinderBox,
   declarationLines,
   defaultContainer,
   defaultInner,
@@ -28,6 +31,9 @@ import ArticleDetails from "./ArticleDetails";
 import { lithiumEntry } from "../utils/lithium";
 import AssetPicker from "./AssetPicker";
 import FedexToggle from "./FedexToggle";
+import CylinderBoxHelp from "./CylinderBoxHelp";
+import Chapter3Toggle from "./Chapter3Toggle";
+import { useChapter3 } from "../utils/chapter3";
 import "../Styles/calculators.css";
 import "../Styles/declaration.css";
 import "../Styles/packaging.css";
@@ -134,8 +140,66 @@ const FedexBox = ({ checks, service }) =>
     </div>
   );
 
+/**
+ * Gas: a cylinder on its own, or cylinders in a box or crate built for them. For a box,
+ * how many cylinders, their stamped specification and what the box does decide whether
+ * it is the outer packaging or an overpack.
+ */
+const CylinderFields = ({ pkg, set, onChange, regKey }) => {
+  const box = cylinderBox(pkg);
+  return (
+    <>
+      <Field label="Packaging" hint="Cylinders in a box built to hold them: choose the box.">
+        <select value={CONTAINERS[pkg.container]?.states.includes("gas") ? pkg.container : "cyl"} onChange={set("container")}>
+          {containersFor("gas").map((k) => (
+            <option key={k} value={k}>
+              {CONTAINERS[k].name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {box && (
+        <>
+          <Field label="Cylinders in each box">
+            <input type="number" min="1" step="1" inputMode="numeric" value={pkg.cylPerBox ?? "1"} onChange={set("cylPerBox")} />
+          </Field>
+          <Field label="Cylinder specification" hint="Stamped on the cylinder shoulder (e.g. “DOT-3AA2015”).">
+            <select value={pkg.cylSpec || ""} onChange={set("cylSpec")}>
+              <option value="">Not checked yet</option>
+              {CYLINDER_SPECS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="What the box does"
+            wide
+            hint={box.forcedOuter ? `${box.spec} cylinders always need an outer packaging, so the box is the package.` : "Does each valve have its own cap or guard? If not, the box protects the valves and is the package."}
+          >
+            <select
+              value={box.role}
+              disabled={box.forcedOuter}
+              onChange={(e) => onChange({ ...pkg, cylRole: e.target.value })}
+            >
+              <option value="">Not sure</option>
+              {Object.entries(CYLINDER_BOX_ROLES).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <CylinderBoxHelp spec={box.spec} regKey={regKey} open={!box.role} onUse={(cylRole) => onChange({ ...pkg, cylRole })} />
+        </>
+      )}
+    </>
+  );
+};
+
 /** Fuel, battery and handling for a vehicle, engine, machinery or battery-powered equipment. */
-const ArticleFields = ({ pkg, kind, fuels, regKey, set, onChange }) => (
+const ArticleFields = ({ pkg, kind, fuels, regKey, set, onChange, chapter3 }) => (
   <>
     <div className="decl-field wide">
       <span>Item</span>
@@ -166,6 +230,16 @@ const ArticleFields = ({ pkg, kind, fuels, regKey, set, onChange }) => (
     {kind !== "machinery" && (
       <label className="decl-checkbox">
         <input type="checkbox" checked={!!pkg.notUpright} onChange={set("notUpright")} /> May be handled other than upright
+      </label>
+    )}
+    {regKey === "afman" && chapter3 && (kind === "engineLiquid" || kind === "engineOther") && (
+      <label className="decl-checkbox" title="AFMAN A7.11.2.2 / A13.20.2.2: under Chapter 3, wheeled engine-powered SE may keep up to one-half tank.">
+        <input type="checkbox" checked={!!pkg.wheeled} onChange={set("wheeled")} /> Wheeled (on its own wheels or trailer-mounted)
+      </label>
+    )}
+    {regKey === "afman" && chapter3 && kind === "vehicleLiquid" && (
+      <label className="decl-checkbox" title="AFMAN A13.4.2.5.2: on the cargo ramp or on an aircraft with a steep angle of ascent, no more than one-half full per tank.">
+        <input type="checkbox" checked={!!pkg.onRamp} onChange={set("onRamp")} /> On the cargo ramp, or on a KC-10 / KC-135 / KC-46
       </label>
     )}
   </>
@@ -260,8 +334,8 @@ const ArticlePanel = ({ plan, kind }) => (
   </div>
 );
 
-const PackageCard = ({ pkg, item, regKey, mode, fedex, onChange, onRemove }) => {
-  const plan = packagingPlan(item, pkg, { regKey, mode, fedex });
+const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRemove }) => {
+  const plan = packagingPlan(item, pkg, { regKey, mode, fedex, chapter3 });
   const set = (k) => (e) =>
     onChange({
       ...pkg,
@@ -314,11 +388,12 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, onChange, onRemove }) => 
             {kind && <option value="article">Article: {ARTICLE_LABELS[kind].split(" (")[0].toLowerCase()}</option>}
             <option value="liquid">Liquid</option>
             <option value="solid">Solid</option>
-            {gasOk && <option value="gas">Gas (cylinder)</option>}
+            {gasOk && <option value="gas">Gas (in cylinders)</option>}
           </select>
         </Field>
+        {pkg.state === "gas" && <CylinderFields pkg={pkg} set={set} onChange={onChange} regKey={regKey} />}
         {isArticle && (
-          <ArticleFields pkg={pkg} kind={kind} fuels={fuels} regKey={regKey} set={set} onChange={onChange} />
+          <ArticleFields pkg={pkg} kind={kind} fuels={fuels} regKey={regKey} set={set} onChange={onChange} chapter3={chapter3} />
         )}
         {li && <LithiumFields pkg={pkg} li={li} regKey={regKey} mode={mode} set={set} />}
         {pkg.state !== "gas" && !isArticle && (
@@ -376,7 +451,9 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, onChange, onRemove }) => 
                 ? kind === "machinery"
                   ? "Hazardous material in each item"
                   : "Weight of each item"
-                : single
+                : pkg.state === "gas"
+                  ? "Gas in each cylinder"
+                  : single
                   ? `Quantity in the ${container.shape}`
                   : "Quantity per inner packaging"
             }
@@ -413,7 +490,7 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, onChange, onRemove }) => 
           )}
         </>
         <Field
-          label="Number of packages like this"
+          label={cylinderBox(pkg) ? "Number of boxes like this" : "Number of packages like this"}
           hint="Goes on the declaration."
         >
           <input
@@ -668,6 +745,7 @@ const ToDeclaration = ({ packages, items, regKey, mode, fedex }) => {
 const Guide = () => {
   const { key, config, data } = useRegulation();
   const [state, setState] = useState(() => load(key));
+  const [chapter3] = useChapter3();
   const modes = modesFor(key);
   const mode = modes[state.mode] ? state.mode : Object.keys(modes)[0];
 
@@ -717,6 +795,7 @@ const Guide = () => {
               general
             />
           )}
+          {key === "afman" && <Chapter3Toggle />}
           <div className="decl-field wide">
             <span>Add a material</span>
             <ItemPicker
@@ -743,6 +822,7 @@ const Guide = () => {
           regKey={key}
           mode={mode}
           fedex={key !== "afman" && !!state.fedex}
+          chapter3={key === "afman" && chapter3}
           onChange={(p) => update(packages.map((q, j) => (j === i ? p : q)))}
           onRemove={() => update(packages.filter((_, j) => j !== i))}
         />
