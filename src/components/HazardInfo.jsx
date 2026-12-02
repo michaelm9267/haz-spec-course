@@ -1,6 +1,7 @@
 import React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ClassCard from "./ClassCard";
+import { CfrText } from "./CfrViews";
 import QuantityCards from "./QuantityCards";
 import { useRegulation } from "../regulations/RegulationContext";
 import { assetUrl } from "../utils/hazard";
@@ -128,7 +129,9 @@ const HazardInfo = () => {
                 {item.provisionCodes.map((code) => (
                   <li key={code}>
                     <strong>{code}</strong>
-                    <span className="pre-line">{data.provisionMap.get(code) || data.provisionsMissingText}</span>
+                    <span className="pre-line">
+                      <CfrText text={data.provisionMap.get(code) || data.provisionsMissingText} />
+                    </span>
                   </li>
                 ))}
               </ul>

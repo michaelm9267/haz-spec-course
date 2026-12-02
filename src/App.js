@@ -11,6 +11,8 @@ import DodaacLookup from "./components/DodaacLookup.jsx";
 import PackagingGuide from "./components/PackagingGuide.jsx";
 import SdsReader from "./components/SdsReader.jsx";
 import SpecialPermits from "./components/SpecialPermits";
+import { CfrLibrary, CfrSection } from "./components/CfrViews";
+import { AfmanDoc, AfmanLibrary } from "./components/AfmanViews";
 import NotFound from "./components/NotFound.jsx";
 import { courseAvailable } from "./utils/courseAvailability";
 
@@ -50,6 +52,10 @@ function App() {
             <Route path="/packaging" element={<PackagingGuide />} />
             <Route path="/sds" element={<SdsReader />} />
             <Route path="/permits" element={<SpecialPermits />} />
+            <Route path="/49cfr" element={<CfrLibrary />} />
+            <Route path="/49cfr/:number" element={<CfrSection />} />
+            <Route path="/afman24604" element={<AfmanLibrary />} />
+            <Route path="/afman24604/:ref" element={<AfmanDoc />} />
             <Route path="/:reg" element={<RegulationPage><HazTables /></RegulationPage>} />
             <Route path="/:reg/item/:id" element={<RegulationPage><HazardInfo /></RegulationPage>} />
             <Route path="*" element={<NotFound />} />

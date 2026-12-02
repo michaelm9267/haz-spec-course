@@ -1,20 +1,33 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import ClassCard from "../components/ClassCard";
+import { CfrDataStatus, CfrLibrary } from "../components/CfrViews";
+import { cfrHref } from "../utils/cfrRefs";
 import { splitList } from "../utils/hazard";
 import { cfrExceptedQuantity, cfrLimitedQuantity, division } from "../utils/quantities";
 import { fedexGround } from "../utils/fedex";
 
-const ECFR = "https://www.ecfr.gov/current/title-49";
 
-/** Packaging column values are §173 section numbers ("202", "302c") or "None". */
-const Section173 = ({ value }) =>
-  /^\d+[a-z]?$/.test(value) ? (
-    <a href={`${ECFR}/section-173.${value}`} target="_blank" rel="noreferrer">
-      § 173.{value}
-    </a>
-  ) : (
-    value || "—"
-  );
+/**
+ * Column 8 values are § 173 section numbers ("202", "302c"), "None" (no exceptions) or blank.
+ * Each section opens in HazRef's 49 CFR library, with its title.
+ */
+const Section173 = ({ value, titles }) => {
+  if (/^\d+[a-z]?$/.test(value)) {
+    const n = `173.${value}`;
+    return (
+      <>
+        <Link to={cfrHref(n)}>§ {n}</Link>
+        {titles?.get(n) ? ` — ${titles.get(n)}` : titles ? " (not found in Part 173)" : ""}
+      </>
+    );
+  }
+  if (value === "None") return "None (no packaging exceptions)";
+  return value || "Blank in the § 172.101 table";
+};
+
+/** Column 9/10 values as printed; blank stays distinguishable from Forbidden or No limit. */
+const shown = (v) => v || "Blank in the § 172.101 table";
 
 export const normaliseItem = (row, id) => {
   const passengerForbidden = row.qtyPassenger === "Forbidden";
@@ -60,12 +73,16 @@ const cfr = {
   },
 
   async load() {
-    const [hmt, provisions, substances, meta] = await Promise.all([
+    const [hmt, provisions, substances, meta, sections, rads, marine] = await Promise.all([
       import("../data-file/cfr/hmt.json"),
       import("../data-file/cfr/special-provisions.json"),
       import("../data-file/cfr/hazardous-substances.json"),
       import("../data-file/cfr/meta.json"),
+      import("../data-file/cfr/sections-index.json"),
+      import("../data-file/cfr/radionuclides.json"),
+      import("../data-file/cfr/marine-pollutants.json"),
     ]);
+    const titles = new Map(sections.default.map((s) => [s.number, s.title]));
     const provisionList = provisions.default.map((p) => ({ code: p.provision, details: p.details }));
     const asOf = new Date(`${meta.default.asOf}T00:00:00`).toLocaleDateString(undefined, {
       year: "numeric",
@@ -73,13 +90,21 @@ const cfr = {
       day: "numeric",
     });
     return {
-      items: hmt.default.map(normaliseItem),
+      // each item carries the § 173 section titles so its packaging references can name them
+      items: hmt.default.map(normaliseItem).map((it) => Object.assign(it, { sectionTitles: titles })),
       provisions: provisionList,
       provisionMap: new Map(provisionList.map((p) => [p.code, p.details])),
       substances: substances.default,
-      sourceNote: `Source: eCFR, 49 CFR Part 172, current as of ${asOf}.`,
-      provisionsMissingText: "Not defined in the text of § 172.102.",
-      provisionsLink: `${ECFR}/section-172.102`,
+      radionuclides: rads.default,
+      marinePollutants: marine.default,
+      sectionTitles: titles,
+      sourceNote: (
+        <>
+          Source: eCFR, Title 49 Parts 105–110 and 171–180 ({asOf}). <CfrDataStatus />
+        </>
+      ),
+      provisionsMissingText: "Not defined in the text of § 172.102 (eCFR). Check the regulation.",
+      provisionsLink: "#/49cfr/172.102",
     };
   },
 
@@ -102,14 +127,45 @@ const cfr = {
 
   detailFields: (i) => [
     { label: "Packing group", value: i.pg || "None" },
-    { label: "Packaging exceptions", value: <Section173 value={i.raw.pkgExceptions} /> },
-    { label: "Non-bulk packaging", value: <Section173 value={i.raw.pkgNonBulk} /> },
-    { label: "Bulk packaging", value: <Section173 value={i.raw.pkgBulk} /> },
-    { label: "Passenger aircraft/rail limit", value: i.raw.qtyPassenger || "—" },
-    { label: "Cargo aircraft only limit", value: i.raw.qtyCargo || "—" },
-    { label: "Vessel stowage location", value: i.raw.vesselLocation || "—" },
-    { label: "Vessel stowage other", value: i.raw.vesselOther || "—" },
+    { label: "Packaging exceptions (8A)", value: <Section173 value={i.raw.pkgExceptions} titles={i.sectionTitles} /> },
+    { label: "Non-bulk packaging (8B)", value: <Section173 value={i.raw.pkgNonBulk} titles={i.sectionTitles} /> },
+    { label: "Bulk packaging (8C)", value: <Section173 value={i.raw.pkgBulk} titles={i.sectionTitles} /> },
+    { label: "Passenger aircraft/rail limit (9A)", value: shown(i.raw.qtyPassenger) },
+    { label: "Cargo aircraft only limit (9B)", value: shown(i.raw.qtyCargo) },
+    { label: "Vessel stowage location (10A)", value: shown(i.raw.vesselLocation) },
+    { label: "Vessel stowage other (10B)", value: shown(i.raw.vesselOther) },
     { label: "FedEx Ground", value: fedexGround(i)?.text || "No restriction listed in the FedEx Ground table" },
+  ],
+
+  // Appendix A Table 2, Appendix B and the full-text library (see HazTables)
+  extraTabs: (data) => [
+    {
+      key: "radionuclides",
+      label: "Radionuclides (App. A, Table 2)",
+      rows: data.radionuclides,
+      filterPlaceholder: "Filter by radionuclide",
+      getRowKey: (r, i) => `${r.radionuclide}|${i}`,
+      filterRow: (r, q) => r.radionuclide.toLowerCase().includes(q),
+      columns: [
+        { key: "radionuclide", header: "Radionuclide" },
+        { key: "atomicNumber", header: "Atomic number", width: "8rem" },
+        { key: "rqCi", header: "RQ (Ci)", width: "8rem" },
+        { key: "rqTBq", header: "RQ (TBq)", width: "8rem" },
+      ],
+    },
+    {
+      key: "marine",
+      label: "Marine Pollutants (App. B)",
+      rows: data.marinePollutants,
+      filterPlaceholder: "Filter by name",
+      getRowKey: (r, i) => `${r.name}|${i}`,
+      filterRow: (r, q) => r.name.toLowerCase().includes(q),
+      columns: [
+        { key: "name", header: "Marine pollutant" },
+        { key: "severe", header: "Severe (PP)", width: "8rem", render: (r) => (r.severe ? "PP — severe marine pollutant" : "") },
+      ],
+    },
+    { key: "library", label: "49 CFR Library", Component: () => <CfrLibrary embedded /> },
   ],
 
   ExtraSections: ({ item }) =>

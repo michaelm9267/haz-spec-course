@@ -165,6 +165,17 @@ def write(name, data):
 
 
 def main():
+    # The full pipeline (all of Parts 105–110 and 171–180, the database, validation and change
+    # report) is scripts/cfr/build_cfr.py; this entry point now runs it so the two can't diverge.
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "cfr"))
+    import build_cfr
+
+    sys.argv = [sys.argv[0]] + (["--date", sys.argv[1]] if len(sys.argv) > 1 else [])
+    return build_cfr.main()
+
+
+def legacy_main():
+    """The original §172.101/§172.102-only export (kept for reference)."""
     date = sys.argv[1] if len(sys.argv) > 1 else latest_date()
     print(f"Fetching 49 CFR as of {date}")
     OUT_DIR.mkdir(parents=True, exist_ok=True)

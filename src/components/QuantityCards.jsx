@@ -1,4 +1,5 @@
 import React from "react";
+import { CfrText } from "./CfrViews";
 
 const STATUS = {
   permitted: { label: "Permitted", className: "q-permitted" },
@@ -38,11 +39,15 @@ const QuantityCard = ({ card }) => {
       {card.status !== "not-permitted" && card.notes.length > 0 && (
         <ul className="q-notes">
           {card.notes.map((n) => (
-            <li key={n}>{n}</li>
+            <li key={n}>
+              <CfrText text={n} />
+            </li>
           ))}
         </ul>
       )}
-      <div className="q-cite">{card.cite}</div>
+      <div className="q-cite">
+        <CfrText text={card.cite} />
+      </div>
     </div>
   );
 };

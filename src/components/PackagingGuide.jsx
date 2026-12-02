@@ -31,6 +31,7 @@ import ArticleDetails from "./ArticleDetails";
 import { lithiumEntry } from "../utils/lithium";
 import AssetPicker from "./AssetPicker";
 import FedexToggle from "./FedexToggle";
+import { CfrText } from "./CfrViews";
 import CylinderBoxHelp from "./CylinderBoxHelp";
 import Chapter3Toggle from "./Chapter3Toggle";
 import { useChapter3 } from "../utils/chapter3";
@@ -60,7 +61,11 @@ const Field = ({ label, children, hint, wide }) => (
 );
 
 const Cite = ({ children }) =>
-  children ? <span className="pkg-cite">{children}</span> : null;
+  children ? (
+    <span className="pkg-cite">
+      <CfrText text={children} />
+    </span>
+  ) : null;
 
 const limitsText = (row) => (row ? `${row.inner} per inner receptacle, ${row.outer} per package` : "");
 

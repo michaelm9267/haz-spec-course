@@ -1,0 +1,145 @@
+{
+  "date": "2026-11-30",
+  "retrieved": "2026-12-02T06:30:55+00:00",
+  "validation": "passed with warnings",
+  "checks": [
+    {
+      "check": "§172.101: every table row has 14 columns",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "§172.101: entries parsed",
+      "status": "pass",
+      "detail": "3686 rows (523 packing-group continuation rows)"
+    },
+    {
+      "check": "§172.101: identification numbers are UN/NA/ID + 4 digits or blank",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "§172.101: packing groups are I, II, III or blank",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "§172.101: column 9 values are quantities, Forbidden, No limit or blank",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "§172.102: every special provision code in column 7 is defined",
+      "status": "warn",
+      "detail": "IP16"
+    },
+    {
+      "check": "§172.101 column 8: every packaging reference resolves to a § 173 section",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "Every section and appendix in the eCFR structure was parsed",
+      "status": "pass",
+      "detail": "{}"
+    },
+    {
+      "check": "Cross-references point to sections that exist",
+      "status": "warn",
+      "detail": "173.144, 173.389, 178.356-2, 178.358-2, 178.358-5"
+    },
+    {
+      "check": "Appendix A Table 1 (hazardous substances) parsed",
+      "status": "pass",
+      "detail": "1351 substances"
+    },
+    {
+      "check": "Appendix A Table 2 (radionuclides) parsed",
+      "status": "pass",
+      "detail": "765 radionuclides"
+    },
+    {
+      "check": "Appendix B (marine pollutants) parsed",
+      "status": "pass",
+      "detail": "554 marine pollutants"
+    },
+    {
+      "check": "No empty sections (other than reserved ones, group headings and figure-only appendices)",
+      "status": "pass",
+      "detail": ""
+    }
+  ],
+  "counts": {
+    "sections": 1248,
+    "paragraphs": 14121,
+    "section_tables": 224,
+    "footnotes": 3,
+    "hmt": 3686,
+    "special_provisions": 427,
+    "hmt_special_provisions": 11116,
+    "packaging_refs": 11058,
+    "hazardous_substances": 1351,
+    "radionuclides": 765,
+    "marine_pollutants": 554,
+    "label_substitution": 22,
+    "cross_refs": 5222,
+    "section_versions": 3126,
+    "fr_rules": 187,
+    "validation": 13
+  },
+  "database_bytes": 24997888,
+  "changes": {
+    "from": "2026-11-30",
+    "to": "2026-11-30",
+    "hmt": {
+      "added": 0,
+      "removed": 0,
+      "changed": 0
+    },
+    "special_provisions": {
+      "added": 0,
+      "removed": 0,
+      "changed": 0
+    },
+    "hazardous_substances": {
+      "added": 0,
+      "removed": 0,
+      "changed": 0
+    },
+    "sections": {
+      "added": 0,
+      "removed": 0,
+      "changed": 0
+    }
+  },
+  "dropped_rows": [
+    {
+      "row": 1104,
+      "cells": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "why": "blank row"
+    }
+  ],
+  "unresolved_packaging_refs": [],
+  "unresolved_cross_refs": [
+    "173.144",
+    "173.389",
+    "178.356-2",
+    "178.358-2",
+    "178.358-5"
+  ]
+}

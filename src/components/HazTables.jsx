@@ -1,12 +1,17 @@
 import React, { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DataTable from "./DataTable";
+import { CfrText } from "./CfrViews";
 import { useRegulation } from "../regulations/RegulationContext";
 import "../Styles/tables.css";
 
 const includes = (field, q) => (field || "").toLowerCase().includes(q);
 
-const preLine = (text) => <span className="pre-line">{text}</span>;
+const preLine = (text) => (
+  <span className="pre-line">
+    <CfrText text={text} />
+  </span>
+);
 
 const buildTabs = (config, data) =>
   [
@@ -46,6 +51,8 @@ const buildTabs = (config, data) =>
       { key: "kg", header: "RQ (kg)", width: "8rem" },
     ],
   },
+  // regulation-specific tabs (49 CFR: Appendix A radionuclides, Appendix B, library …)
+  ...(config.extraTabs ? config.extraTabs(data) : []),
   // IATA: the FedEx Express operator variations
   config.tabs.variations && {
     key: "variations",
@@ -84,6 +91,7 @@ const HazTables = () => {
   };
 
   const rows = useMemo(() => {
+    if (tab.Component) return [];
     const q = filter.toLowerCase().trim();
     return q ? tab.rows.filter((row) => tab.filterRow(row, q)) : tab.rows;
   }, [tab, filter]);
@@ -111,6 +119,9 @@ const HazTables = () => {
         </p>
       )}
 
+      {tab.Component ? (
+        <tab.Component />
+      ) : (
       <DataTable
         columns={tab.columns}
         rows={rows}
@@ -125,6 +136,7 @@ const HazTables = () => {
         onPageChange={(p) => updateParams({ page: p === 1 ? undefined : p })}
         onPageSizeChange={(size) => updateParams({ size, page: undefined })}
       />
+      )}
 
       <p className="source-note">
         {data.sourceNote} This is a study and reference aid.

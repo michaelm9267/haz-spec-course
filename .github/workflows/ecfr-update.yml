@@ -1,0 +1,81 @@
+# Daily check for 49 CFR updates on the eCFR.
+#
+# When the eCFR has a newer date than src/data-file/cfr/meta.json, this rebuilds the 49 CFR
+# data (scripts/cfr/build_cfr.py), stops if the build's validation fails, runs the tests and
+# the production build, and opens a pull request with the change report (scripts/cfr/CHANGES.md).
+# Nothing is deployed: the data reaches the site only when someone reviews and merges the pull
+# request and runs `npm run deploy`.
+#
+# Needs: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+name: eCFR update check
+
+on:
+  schedule:
+    - cron: "17 11 * * *" # daily, 11:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ecfr-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Is there newer eCFR data?
+        id: check
+        run: |
+          set +e
+          python3 scripts/cfr/build_cfr.py --check
+          code=$?
+          set -e
+          if [ "$code" = "10" ]; then echo "newer=true" >> "$GITHUB_OUTPUT"; elif [ "$code" = "0" ]; then echo "newer=false" >> "$GITHUB_OUTPUT"; else exit "$code"; fi
+
+      - name: Rebuild the 49 CFR data (fails if validation fails)
+        if: steps.check.outputs.newer == 'true'
+        run: python3 scripts/cfr/build_cfr.py
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.newer == 'true'
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Tests and production build
+        if: steps.check.outputs.newer == 'true'
+        run: |
+          npm ci
+          CI=true npm test -- --watchAll=false
+          npm run build
+
+      - name: Read the new date
+        if: steps.check.outputs.newer == 'true'
+        id: meta
+        run: echo "date=$(python3 -c 'import json;print(json.load(open("src/data-file/cfr/meta.json"))["asOf"])')" >> "$GITHUB_OUTPUT"
+
+      - name: Open a pull request for review
+        if: steps.check.outputs.newer == 'true'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: ecfr-update/${{ steps.meta.outputs.date }}
+          commit-message: "49 CFR data update: eCFR ${{ steps.meta.outputs.date }}"
+          title: "49 CFR data update: eCFR ${{ steps.meta.outputs.date }}"
+          body-path: scripts/cfr/CHANGES.md
+          labels: data-update, needs-review
+          add-paths: |
+            public/data/49CFR.sqlite
+            public/data/cfr/**
+            src/data-file/cfr/**
+            scripts/cfr/report.json
+            scripts/cfr/CHANGES.md

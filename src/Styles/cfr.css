@@ -1,0 +1,103 @@
+/* 49 CFR library */
+.cfr-ref {
+  white-space: nowrap;
+  margin-right: 2px;
+}
+.cfr-status {
+  font-size: 0.85rem;
+  color: var(--text-muted, #6b7280);
+}
+.cfr-page .cfr-meta {
+  margin-top: 6px;
+  font-size: 0.85rem;
+  color: var(--text-muted, #6b7280);
+}
+.cfr-subpart {
+  color: var(--text-muted, #6b7280);
+}
+.cfr-body p {
+  line-height: 1.55;
+  margin: 0.5rem 0;
+}
+.cfr-fp {
+  margin: 0.15rem 0 0.15rem 1rem;
+}
+.cfr-hit {
+  background: #fff7d6;
+  border-left: 3px solid #b7791f;
+  padding-left: 8px;
+}
+.cfr-subhead {
+  font-size: 1rem;
+  margin: 1rem 0 0.25rem;
+}
+.cfr-note {
+  border-left: 3px solid var(--border, #d0d5dc);
+  padding: 4px 10px;
+  margin: 0.5rem 0;
+  font-size: 0.92rem;
+  color: var(--text-muted, #4b5563);
+}
+.cfr-cita {
+  font-size: 0.82rem;
+  color: var(--text-muted, #6b7280);
+}
+.cfr-table {
+  margin: 0.75rem 0;
+}
+.cfr-table figcaption {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.cfr-table-scroll {
+  overflow-x: auto;
+  max-height: 75vh;
+}
+.cfr-table table {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.cfr-table th,
+.cfr-table td {
+  border: 1px solid var(--border, #d0d5dc);
+  padding: 4px 6px;
+  vertical-align: top;
+}
+.cfr-table th {
+  background: var(--surface-alt, #f3f4f6);
+  position: sticky;
+  top: 0;
+}
+.cfr-table-foot {
+  font-weight: 400 !important;
+  font-size: 0.82rem;
+}
+.cfr-img img {
+  max-width: 100%;
+}
+.cfr-math {
+  white-space: pre-wrap;
+}
+.cfr-part summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.cfr-part ul {
+  columns: 2 340px;
+  font-size: 0.92rem;
+}
+.cfr-reserved {
+  color: var(--text-muted, #9ca3af);
+}
+.cfr-checks li {
+  margin-bottom: 6px;
+}
+.cfr-check-warn strong {
+  color: #b7791f;
+}
+.cfr-check-error strong {
+  color: #c8102e;
+}
+.cfr-check-pass strong {
+  color: #2f7d32;
+}

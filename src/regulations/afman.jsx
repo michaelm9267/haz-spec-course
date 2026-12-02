@@ -1,5 +1,9 @@
 import { getHazardClass, splitList } from "../utils/hazard";
+import React from "react";
+import { Link } from "react-router-dom";
 import { afmanExceptedQuantity, afmanLimitedQuantity } from "../utils/quantities";
+import { CfrText } from "../components/CfrViews";
+import { AfmanDataStatus, AfmanLibrary } from "../components/AfmanViews";
 
 export const afmanEdition = "6 June 2025, incorporating Change 1 dated 17 August 2026";
 export const afmanManualUrl =
@@ -70,9 +74,13 @@ const afman = {
         lbs: s.reportable_quantity_lbs,
         kg: s.reportable_quantity_kg,
       })),
-      sourceNote: `Source: AFMAN 24-604 (${afmanEdition}), Attachment 4 Tables A4.1–A4.3.`,
+      sourceNote: (
+        <>
+          Source: AFMAN 24-604 ({afmanEdition}), Attachment 4 Tables A4.1–A4.3. <AfmanDataStatus /> Full text: <Link to="/afman24604">AFMAN 24-604 library</Link>.
+        </>
+      ),
       sourceUrl: afmanManualUrl,
-      provisionsMissingText: "Not defined in Table A4.2 of this edition.",
+      provisionsMissingText: "Not defined in Table A4.2 of this edition (flagged for review in the AFMAN data quality report).",
     };
   },
 
@@ -91,9 +99,20 @@ const afman = {
 
   quantityCards: (i) => [afmanExceptedQuantity(i), afmanLimitedQuantity(i)],
 
+  // the full-text library (see HazTables)
+  extraTabs: () => [{ key: "library", label: "AFMAN 24-604 Library", Component: () => <AfmanLibrary embedded /> }],
+
   detailFields: (i) => [
     { label: "Packing group", value: i.pg || "Not specified" },
-    { label: "Packing paragraph", value: i.raw.PackingPara || "Not specified" },
+    {
+      label: "Packing paragraph",
+      value: /forbidden/i.test(i.raw.PackingPara)
+        ? "FORBIDDEN"
+        : i.raw.PackingPara
+          ? <CfrText text={i.raw.PackingPara} />
+          : "Blank in Table A4.1 (no packing paragraph listed)",
+    },
+    { label: "Table A4.1 source", value: <Link to="/afman24604/table-A4.1">AFMAN 24-604, Table A4.1</Link> },
   ],
 };
 

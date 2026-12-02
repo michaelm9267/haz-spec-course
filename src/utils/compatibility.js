@@ -478,3 +478,7 @@ export function checkLoad(entries, mode) {
 }
 
 export const describe = name;
+
+// The hand-coded 49 CFR tables, exposed so tests can compare them cell by cell with the
+// tables extracted from the eCFR (src/cfr-data.test.js).
+export const CFR_SEGREGATION_TABLES = { T177, F177, T175_X };

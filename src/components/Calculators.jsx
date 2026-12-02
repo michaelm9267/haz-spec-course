@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import LithiumCalculator from "./LithiumCalculator";
 import CellCalculator from "./CellCounter";
 import BottleConversion from "./BottleConversion";
+import { LimitedQuantityCalculator, RadionuclideCalculator, TransportIndexCalculator } from "./RadioactiveCalculators";
 import { useRegulation } from "../regulations/RegulationContext";
 import { CYLINDERS, GAS_DATA, PRESSURE_UNITS, VOLUME_UNITS, cylinderContents, fToC, gasState } from "../utils/gas";
 import "../Styles/calculators.css";
@@ -379,6 +380,9 @@ const CALCULATORS = [
   { key: "bottle", label: "Gas bottle conversion", Component: BottleConversion },
   { key: "lithium", label: "Lithium battery content", Component: LithiumCalculator },
   { key: "cells", label: "Battery cells", Component: CellCalculator },
+  { key: "radionuclide", label: "Radionuclide", Component: RadionuclideCalculator },
+  { key: "limited-quantity", label: "Limited quantity", Component: LimitedQuantityCalculator },
+  { key: "transport-index", label: "Transport index", Component: TransportIndexCalculator },
 ];
 
 const Calculators = () => {

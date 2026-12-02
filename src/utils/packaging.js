@@ -16,6 +16,7 @@ import { afmanLimitedQuantity, cfrLimitedQuantity, division, physicalState } fro
 import { fedexChecks, fedexService } from "./fedex";
 import { ARTICLE_DETAIL_KEYS, articleKind, articleRules, defaultArticle } from "./articles";
 import { lithiumEntry, lithiumPlan } from "./lithium";
+import PACKAGING_CODES from "../data-file/cfr/packaging-codes.json";
 
 export const AFMAN_MODES = {
   airPax: "Passenger and cargo aircraft",
@@ -504,6 +505,13 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
   } else {
     const nb = item.raw.pkgNonBulk;
     if (/^\d+[a-z]?$/.test(nb)) packaging.push({ text: `Authorized non-bulk packagings are in § 173.${nb}.`, cite: "§ 172.101 column 8B" });
+    const listed = sectionListsCode(nb, container.code);
+    if (listed && !isLq && !cylinder)
+      notes.push(
+        listed.paragraphs.length
+          ? `${container.code} appears in § 173.${nb}${listed.paragraphs.join(", ")}. That's a check of the extracted regulatory text, not an authorization: the paragraph's conditions (packing group, mode, inner packagings) still apply.`
+          : `${container.code} doesn't appear in the text of § 173.${nb}. Unless another provision authorizes it, choose a packaging that section lists (extracted-text check: confirm in the section).`
+      );
     if (/^\d+[a-z]?$/.test(item.raw.pkgExceptions) && !isLq)
       notes.push(`Packaging exceptions (including limited quantity) are in § 173.${item.raw.pkgExceptions}.`);
   }
@@ -790,6 +798,21 @@ function lithiumOverrides(p, li, { afman, container, LABEL }) {
     warnings: [...p.warnings.filter((w) => !/limited quantity/i.test(w)), ...li.warnings],
     notes: li.notes,
   };
+}
+
+/**
+ * Does § 173.<nb> list this UN packaging code? From the codes extracted from the section's
+ * text by scripts/cfr/build_cfr.py (packaging-codes.json). Null when the section has no
+ * extracted codes or there's no code to look for.
+ */
+export function sectionListsCode(nb, code) {
+  if (!/^\d+[a-z]?$/.test(nb || "") || !code) return null;
+  const byPar = PACKAGING_CODES[`173.${nb}`];
+  if (!byPar) return null;
+  const paragraphs = Object.entries(byPar)
+    .filter(([, codes]) => codes.includes(code))
+    .map(([path]) => path);
+  return { section: `173.${nb}`, paragraphs };
 }
 
 /** What the inner packagings of a combination packaging need, by type. */

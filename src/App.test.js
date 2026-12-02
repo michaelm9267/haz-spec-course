@@ -81,11 +81,10 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("radio", { name: "49 CFR" }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Acetone" })).toBeInTheDocument();
-    expect(screen.getByText("Passenger aircraft/rail limit")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "§ 173.202" })).toHaveAttribute(
-      "href",
-      "https://www.ecfr.gov/current/title-49/section-173.202"
-    );
+    expect(screen.getByText("Passenger aircraft/rail limit (9A)")).toBeInTheDocument();
+    // column 8 opens the section in HazRef's 49 CFR library, with its title
+    expect(screen.getByRole("link", { name: "§ 173.202" })).toHaveAttribute("href", "#/49cfr/173.202");
+    expect(screen.getByText(/Non-bulk packagings for liquid hazardous materials in Packing Group II/)).toBeInTheDocument();
     expect(localStorage.getItem("hazref.regulation")).toBe("cfr");
   });
 

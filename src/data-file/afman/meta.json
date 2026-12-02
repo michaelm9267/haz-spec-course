@@ -1,0 +1,10 @@
+{
+ "edition": "6 June 2025",
+ "change": "Change 1, 17 August 2026",
+ "sha256": "85b23a7dfd61a0c0c616844ce448ab4f291446098689cfab8ef3b5a0fd90fcf7",
+ "built": "2026-12-01",
+ "validation": "passed with warnings",
+ "checks": "4 of 10 passed",
+ "sourceUrl": "https://static.e-publishing.af.mil/production/1/af_a4/publication/afman24-604/afman24-604.pdf",
+ "pdfPages": 550
+}

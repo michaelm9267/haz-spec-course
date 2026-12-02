@@ -59,7 +59,9 @@ Each regulation is a module in `src/regulations/` (`afman.jsx`, `cfr.jsx`). It l
 | `src/data-file/special-provisions.json` | Special provision codes and text |
 | `src/data-file/hazardous_substances.json` | Table A4.3 reportable quantities |
 | `src/data-file/hazardClasses.json` | Hazard class names and label images |
-| `src/data-file/cfr/` | 49 CFR §172.101 table, §172.102 special provisions, Appendix A RQs |
+| `src/data-file/cfr/` | 49 CFR §172.101 table, §172.102 special provisions, Appendix A (RQs, radionuclides), Appendix B (marine pollutants), section index, § 173 packaging-code index, `meta.json` (eCFR date, retrieval date, validation status) |
+| `public/data/49CFR.sqlite` | Full text of 49 CFR Parts 105–110 and 171–180 with normalized tables and FTS4 search (downloaded only for library searches) |
+| `public/data/cfr/` | One JSON file per section for the library pages, plus parts, Federal Register rules and validation results |
 | `public/data/DODAACs.sqlite` | DoDAAC addresses (SQLite) |
 | `src/data-file/erg.json` | ERG2024 ID number → guide, green (TIH) highlights, guide titles |
 
@@ -82,16 +84,63 @@ It reads the yellow section (ID number, guide, name, green highlight) and the or
 - The table is a CSV import with many rows per DoDAAC and some rows whose columns are shifted. Queries keep only rows with a six-character code and address type `D` or `M`, and merge rows that share the same address.
 - To replace the data, drop a new `DODAACs.sqlite` with the same `dodaacs` table into `public/data/` and run `npm test` (`src/dodaac.test.js` runs the real queries against it).
 
-### Updating the 49 CFR data
+### 49 CFR data
 
-The 49 CFR data comes from the [eCFR API](https://www.ecfr.gov/developers/documentation/api/v1). To refresh it from the repo root, run:
+Everything comes from the official [eCFR API](https://www.ecfr.gov/developers/documentation/api/v1) (Title 49, Parts 105–110 and 171–180), plus PHMSA final rules from the [Federal Register API](https://www.federalregister.gov/developers/documentation/api/v1). To rebuild it from the repo root (Python standard library only):
 
 ```bash
-python3 scripts/fetch_49cfr.py            # latest eCFR date
-python3 scripts/fetch_49cfr.py 2026-11-23 # or a specific date
+python3 scripts/cfr/build_cfr.py                  # latest eCFR date
+python3 scripts/cfr/build_cfr.py --date 2026-11-30
+python3 scripts/cfr/build_cfr.py --check          # exit code 10 if eCFR is newer than the data
 ```
 
-The script uses only the Python standard library. The date it fetched is shown under the tables in the app.
+(`scripts/fetch_49cfr.py` still works and runs the same pipeline.) Downloads are cached in `scripts/cfr/.cache/` (git-ignored).
+
+**What it builds.**
+- `public/data/49CFR.sqlite` has these tables:
+  - `sections`, `paragraphs` and `section_tables`: the text in its original order and wording, with paragraph paths such as `(f)(2)(i)(A)` and the tables with their captions, headers, rows and footnotes.
+  - `footnotes`.
+  - `hmt`: §172.101, one row per table row. Continuation rows for further packing groups are marked, and the fields they repeat are listed.
+  - `special_provisions` and `hmt_special_provisions`.
+  - `packaging_refs`: each column 8 value linked to its §173 section.
+  - `hazardous_substances`, `radionuclides`, `marine_pollutants` and `label_substitution`.
+  - `cross_refs`: § citations between sections.
+  - `section_versions` (eCFR amendment history) and `fr_rules` (Federal Register final rules).
+  - `validation`, and FTS4 indexes `sections_fts` and `paragraphs_fts` (the browser's sql.js has FTS4, not FTS5).
+- Values are kept exactly as published. A blank cell stays blank, distinct from "None", "Forbidden" and "No limit". Superscripts are kept (m³). Entries that share a UN number are never merged.
+- The app reads small JSON files: the tables in `src/data-file/cfr/`, one file per section in `public/data/cfr/sections/` for the section pages, and `packaging-codes.json` (the UN packaging codes each §173 paragraph lists).
+
+**Validation.** Every build runs automated checks:
+- every §172.101 row has 14 columns;
+- identification numbers, packing groups and column 9 values have valid forms;
+- every special provision code in the table is defined in §172.102;
+- every column 8 packaging reference resolves to a §173 section;
+- every section in eCFR's structure was parsed;
+- every cross-reference resolves;
+- Appendices A and B are present;
+- no section is empty.
+
+Errors stop the build; warnings are recorded. The results go to `scripts/cfr/report.json`, the change report against the previous data to `scripts/cfr/CHANGES.md`, and both appear in the app (*49 CFR library → Data status*). `src/cfr-data.test.js` also compares the hand-coded segregation rules (§175.78, §177.848, Class 1 compatibility) cell by cell with the extracted official tables. These checks confirm the extraction; they aren't a legal review.
+
+**Automatic updates.** `.github/workflows/ecfr-update.yml` checks eCFR daily. When there's a newer date it:
+1. rebuilds the data, failing on validation errors;
+2. runs the tests and the production build;
+3. opens a pull request with the change report.
+
+It never deploys. Enable *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*.
+
+**In the app.**
+- `#/49cfr` is the library. It has:
+  - **Contents:** every part and section, plus "go to § …".
+  - **Search:** full-text search by paragraph, which downloads the database on first use.
+  - **Rulemakings** and **Data status**.
+- `#/49cfr/173.202?p=c` opens a section at a paragraph. Each section page shows:
+  - the full text and tables;
+  - links to the sections it cites and the sections that cite it;
+  - how many Hazardous Materials Table entries use it, and its amendment history.
+- Every 49 CFR citation in the app is a link into the library: §172.101 packaging columns, special provisions, packaging guide citations, quantity cards and declaration checks. The library is outside the regulation URLs, so following a link doesn't switch the active regulation.
+- The 49 CFR tab adds Radionuclides (App. A Table 2), Marine Pollutants (App. B) and the library.
+- The packaging guide says whether the chosen UN packaging code appears in the §173 section from column 8B. This is a check of the extracted text, not a validated authorization rule.
 
 ### AFMAN data
 

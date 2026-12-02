@@ -25,6 +25,7 @@ import { division } from "../utils/quantities";
 import { fedexService } from "../utils/fedex";
 import { CONTAINERS } from "../utils/packaging";
 import FedexToggle from "./FedexToggle";
+import { CfrText } from "./CfrViews";
 import Chapter3Toggle from "./Chapter3Toggle";
 import { useChapter3 } from "../utils/chapter3";
 import AssetPicker from "./AssetPicker";
@@ -690,12 +691,17 @@ const ShippersDeclaration = () => {
       </section>
 
       <section className={`decl-issues no-print${errors.length ? " has-errors" : ""}`} aria-live="polite">
-        <h2>{issues.length === 0 ? "Ready to generate" : `Checks (${errors.length} to fix, ${issues.length - errors.length} to review)`}</h2>
+        <h2>{issues.length === 0 ? "No problems found by HazRef's checks" : `Checks (${errors.length} to fix, ${issues.length - errors.length} to review)`}</h2>
+        {issues.length === 0 && (
+          <p className="q-disclaimer">
+            The checks cover the entries HazRef can test. They aren't a compliance determination: the certifying official verifies the shipment against the regulation.
+          </p>
+        )}
         {issues.length > 0 && (
           <ul>
             {issues.map((i, n) => (
               <li key={n} className={`issue-${i.level}`}>
-                <span className="issue-tag">{i.level === "error" ? "Fix" : "Review"}</span> {i.text}
+                <span className="issue-tag">{i.level === "error" ? "Fix" : "Review"}</span> <CfrText text={i.text} />
               </li>
             ))}
           </ul>
