@@ -1,11 +1,12 @@
 import React, { useMemo } from "react";
+import { compileQuery } from "../utils/wildcard";
+import { ITEM_SCOPES, PROVISION_SCOPES, SUBSTANCE_SCOPES, provisionFields, substanceFields } from "../utils/searchScopes";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DataTable from "./DataTable";
 import { CfrText } from "./CfrViews";
 import { useRegulation } from "../regulations/RegulationContext";
 import "../Styles/tables.css";
 
-const includes = (field, q) => (field || "").toLowerCase().includes(q);
 
 const preLine = (text) => (
   <span className="pre-line">
@@ -23,6 +24,7 @@ const buildTabs = (config, data) =>
     filterPlaceholder: "Filter by ID number, name or class",
     getRowKey: (row) => row.id,
     filterRow: config.filterItem,
+    scopes: ITEM_SCOPES,
     columns: config.itemColumns,
     clickable: (row) => Boolean(row.un || row.hazardClass),
   },
@@ -32,7 +34,8 @@ const buildTabs = (config, data) =>
     rows: data.provisions,
     filterPlaceholder: "Filter by code or text",
     getRowKey: (row) => row.code,
-    filterRow: (row, q) => includes(row.code, q) || includes(row.details, q),
+    filterRow: (row, m) => m.test(provisionFields(row)),
+    scopes: PROVISION_SCOPES,
     columns: [
       { key: "code", header: "Code", width: "6rem" },
       { key: "details", header: "Details", render: (row) => preLine(row.details) },
@@ -44,7 +47,8 @@ const buildTabs = (config, data) =>
     rows: data.substances,
     filterPlaceholder: "Filter by substance",
     getRowKey: (row, index) => `${row.substance}|${index}`,
-    filterRow: (row, q) => includes(row.substance, q),
+    filterRow: (row, m) => m.test(substanceFields(row)),
+    scopes: SUBSTANCE_SCOPES,
     columns: [
       { key: "substance", header: "Hazardous Substance" },
       { key: "lbs", header: "RQ (lbs)", width: "8rem" },
@@ -60,7 +64,8 @@ const buildTabs = (config, data) =>
     rows: data.variations || [],
     filterPlaceholder: "Filter by code or text",
     getRowKey: (row) => row.code,
-    filterRow: (row, q) => includes(row.code, q) || includes(row.details, q),
+    filterRow: (row, m) => m.test(provisionFields(row)),
+    scopes: PROVISION_SCOPES,
     columns: [
       { key: "code", header: "Variation", width: "6rem" },
       { key: "details", header: "Details (summary)", render: (row) => preLine(row.details) },
@@ -92,8 +97,9 @@ const HazTables = () => {
 
   const rows = useMemo(() => {
     if (tab.Component) return [];
-    const q = filter.toLowerCase().trim();
-    return q ? tab.rows.filter((row) => tab.filterRow(row, q)) : tab.rows;
+    // filterRow(row, m): m is the compiled query (utils/wildcard.js), so every tab takes wildcards
+    const m = compileQuery(filter, tab.scopes);
+    return m ? tab.rows.filter((row) => tab.filterRow(row, m)) : tab.rows;
   }, [tab, filter]);
 
   return (
@@ -131,6 +137,7 @@ const HazTables = () => {
         filter={filter}
         onFilterChange={(q) => updateParams({ q, page: undefined })}
         filterPlaceholder={tab.filterPlaceholder}
+        scopes={tab.scopes}
         page={page}
         pageSize={pageSize}
         onPageChange={(p) => updateParams({ page: p === 1 ? undefined : p })}

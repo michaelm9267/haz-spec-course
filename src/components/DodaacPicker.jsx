@@ -1,5 +1,11 @@
-import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
-import { loadDodaacDb, popularDodaacs, searchDodaacs } from "../utils/dodaac";
+import React, { useDeferredValue, useEffect, useId, useRef, useState } from "react";
+import { loadDodaacDb } from "../utils/dodaac";
+import { remoteDodaacs } from "../utils/dodaacSource";
+import { useDodaacQuery } from "./useDodaacQuery";
+import { pageOf } from "../utils/paging";
+import ResultsPager from "./ResultsPager";
+import { searchTitle } from "../utils/wildcard";
+import { DODAAC_SCOPES } from "../utils/searchScopes";
 import "../Styles/compatibility.css";
 
 /**
@@ -68,17 +74,28 @@ const DodaacPicker = ({ onPick, label = "Look up a DoDAAC", placeholder = "Searc
   const [recent, setRecent] = useState(loadRecent);
   const listId = useId();
   const listRef = useRef(null);
-  const { db, error, loading } = useDodaacDb(open || q.trim().length > 0);
   // typing stays smooth: the search runs on the deferred text
   const typed = useDeferredValue(q.trim());
   const searching = typed.length >= 2;
-  const results = useMemo(() => (db && searching ? searchDodaacs(db, typed, 15) : []), [db, typed, searching]);
-  const popular = useMemo(() => (db ? popularDodaacs(db, 8) : []), [db]);
+  // a page is 20% of the matches (10 to 50); Prev / Next when there are more. One query
+  // returns the page and the total, from the local copy or the DoDAAC service (dodaacSource.js).
+  const [page, setPage] = useState(1);
+  const found = useDodaacQuery("page", { q: typed, page }, searching);
+  const pop = useDodaacQuery("popular", { limit: 8 }, open || q.trim().length > 0);
+  // keep the last answer on screen while the next one loads
+  const shown = found.data || (found.loading ? found.previous : undefined);
+  const info = shown || pageOf(0, 1);
+  const total = info.total || 0;
+  const results = searching ? shown?.rows || [] : [];
+  const popular = pop.data || [];
+  const error = (searching ? found.error : null) || pop.error;
+  const loading = searching ? found.loading && !found.previous : pop.loading;
+  const ready = !loading && !error;
   const words = searching ? typed.split(/\s+/).filter(Boolean) : [];
 
   // what the list shows: matches while searching, otherwise recent then most used
   const groups = searching
-    ? [{ title: results.length ? `${results.length === 15 ? "Top 15" : results.length} match${results.length === 1 ? "" : "es"}` : "", items: results }]
+    ? [{ title: results.length ? `${total.toLocaleString()} match${total === 1 ? "" : "es"}` : "", items: results }]
     : [
         { title: recent.length ? "Recently used" : "", items: recent },
         { title: popular.length ? "Most used" : "", items: popular.filter((p) => !recent.some((r) => r.dodaac === p.dodaac)) },
@@ -93,6 +110,11 @@ const DodaacPicker = ({ onPick, label = "Look up a DoDAAC", placeholder = "Searc
     setActive(0);
     onPick(a);
   };
+  const turn = (p) => {
+    setPage(Math.min(Math.max(1, p), info.pages));
+    setActive(0);
+    listRef.current?.scrollTo?.({ top: 0 });
+  };
   const move = (d) => {
     const next = Math.max(0, Math.min(flat.length - 1, active + d));
     setActive(next);
@@ -103,7 +125,7 @@ const DodaacPicker = ({ onPick, label = "Look up a DoDAAC", placeholder = "Searc
   return (
     <div className="compat-picker dodaac-picker">
       <div className="dodaac-input">
-        <input
+        <input title={searchTitle(DODAAC_SCOPES)}
           type="text"
           role="combobox"
           value={q}
@@ -117,6 +139,7 @@ const DodaacPicker = ({ onPick, label = "Look up a DoDAAC", placeholder = "Searc
           onChange={(e) => {
             setQ(e.target.value);
             setActive(0);
+            setPage(1);
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
@@ -132,6 +155,9 @@ const DodaacPicker = ({ onPick, label = "Look up a DoDAAC", placeholder = "Searc
             } else if (e.key === "Enter" && open && flat[active]) {
               e.preventDefault();
               choose(flat[active]);
+            } else if ((e.key === "PageDown" || e.key === "PageUp") && open && info.pages > 1) {
+              e.preventDefault();
+              turn(info.page + (e.key === "PageDown" ? 1 : -1));
             } else if (e.key === "Escape") setOpen(false);
           }}
         />
@@ -151,10 +177,10 @@ const DodaacPicker = ({ onPick, label = "Look up a DoDAAC", placeholder = "Searc
       {open && (
         <ul className="compat-results dodaac-results" id={listId} role="listbox" ref={listRef} aria-label={`${label} results`}>
           {error && <li className="empty">{error.message || "Couldn't load the DoDAAC database."}</li>}
-          {!error && loading && <li className="empty">Loading DoDAAC database…</li>}
-          {db && q.trim().length === 1 && <li className="empty">Keep typing…</li>}
-          {db && searching && results.length === 0 && typed === q.trim() && <li className="empty">No matching DoDAACs. Try the code, unit, base, city or ZIP.</li>}
-          {db && !searching && !q.trim() && !flat.length && <li className="empty">Type a DoDAAC, unit, base, city or ZIP.</li>}
+          {!error && loading && <li className="empty">{remoteDodaacs ? "Searching DoDAACs…" : "Loading DoDAAC database…"}</li>}
+          {ready && q.trim().length === 1 && <li className="empty">Keep typing…</li>}
+          {ready && searching && !found.loading && results.length === 0 && typed === q.trim() && <li className="empty">No matching DoDAACs. Try the code, unit, base, city or ZIP.</li>}
+          {ready && !searching && !q.trim() && !flat.length && <li className="empty">Type a DoDAAC, unit, base, city or ZIP.</li>}
           {groups.map(
             (g) =>
               g.items.length > 0 && (
@@ -198,6 +224,7 @@ const DodaacPicker = ({ onPick, label = "Look up a DoDAAC", placeholder = "Searc
                 </React.Fragment>
               )
           )}
+          {searching && <ResultsPager info={info} onPage={turn} />}
         </ul>
       )}
     </div>

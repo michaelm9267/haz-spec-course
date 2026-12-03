@@ -10,6 +10,7 @@ import { division } from "./quantities";
 import { ergFor, isTollFree } from "./erg";
 import { articleKind } from "./articles";
 import { SERVICE_NAMES, fedexChecks, fedexService } from "./fedex";
+import { dsnFor, formatAddress, formatPhone, placeOf } from "./dodaac";
 
 export const PACKAGE_TYPES = [
   "Fiberboard box (4G)",
@@ -60,30 +61,79 @@ export const CERTIFICATIONS = {
     "I hereby declare that the contents of this consignment are fully and accurately described above by the proper shipping name, and are classified, packaged, marked and labelled/placarded, and are in all respects in proper condition for transport according to applicable international and national governmental regulations. I declare that all of the applicable air transport requirements have been met.",
 };
 
-// Default shipper (DoDAAC FA5030, 773 LRS, JBER) for a new declaration; the address is the
-// FA5030 record in the DoDAAC database (its "GPC ONLY SHIP TO" line left out of the shipper block).
-export const DEFAULT_SHIPPER = {
-  dodaac: "FA5030",
-  shipper: "FA5030 773 LRS LGRT\n5257 FINLETTER AVE\nJBER, AK 99506",
-  shipperPhone: "(907) 552-2131",
-  shipperDsn: "317-552-2131",
-  // AFMAN only: airport of departure (APOE)
-  afmanDeparture: "EDF",
+// ---------- home station (default shipper) ----------
+// The user's own DoDAAC, chosen on the Shipper's declaration page (by duty ZIP or from
+// their location) and kept in this browser. New declarations start with it as the shipper.
+
+const HOME_KEY = "hazref.homeShipper";
+
+/** The saved home station: { dodaac, shipper, shipperPhone, shipperDsn, departure, place, overseas }, or null. */
+export const loadHomeShipper = () => {
+  try {
+    const h = JSON.parse(localStorage.getItem(HOME_KEY));
+    return h && typeof h.shipper === "string" && h.shipper ? h : null;
+  } catch {
+    return null;
+  }
 };
 
-/** Fill the shipper defaults into a declaration's empty fields (a value already entered is kept). */
-export const withShipperDefaults = (decl, regKey) => ({
+export const saveHomeShipper = (home) => {
+  try {
+    if (home) localStorage.setItem(HOME_KEY, JSON.stringify(home));
+    else localStorage.removeItem(HOME_KEY);
+  } catch {
+    // storage unavailable: nothing to remember
+  }
+};
+
+/**
+ * Everything about the shipper a DoDAAC address gives: the name and address block, phone,
+ * DSN (see dsnFor), its APOE as the airport of departure, its city as the place, and whether
+ * it is overseas. Also the shape of the saved home station.
+ */
+export const shipperFromDodaac = (a) => ({
+  dodaac: a.dodaac,
+  shipper: formatAddress(a),
+  shipperPhone: formatPhone(a.phone),
+  shipperDsn: dsnFor(a),
+  departure: a.apoe || "",
+  place: placeOf(a),
+  overseas: Boolean(a.overseas),
+});
+export const homeShipperFromDodaac = shipperFromDodaac;
+
+/** Departure box: the airport (APOE) when flying, otherwise the origin city (49 CFR by highway, rail, vessel). */
+const departureFor = (s, decl, regKey) => (regKey === "cfr" && !isAir(decl) ? s.place : s.departure) || "";
+
+/**
+ * Put a shipper (from shipperFromDodaac, or the home station) on a declaration. Its address,
+ * phone and DSN replace the old shipper's; the departure and place change only when the
+ * DoDAAC has one.
+ */
+export const fillShipper = (decl, s, regKey) => ({
   ...decl,
-  shipper: decl.shipper || DEFAULT_SHIPPER.shipper,
-  shipperPhone: decl.shipperPhone || DEFAULT_SHIPPER.shipperPhone,
-  shipperDsn: decl.shipperDsn || DEFAULT_SHIPPER.shipperDsn,
-  departure: decl.departure || (regKey === "afman" ? DEFAULT_SHIPPER.afmanDeparture : ""),
+  shipper: s.shipper,
+  shipperPhone: s.shipperPhone || "",
+  shipperDsn: s.shipperDsn || "",
+  departure: departureFor(s, decl, regKey) || decl.departure,
+  place: s.place || decl.place,
+  international: decl.international || Boolean(s.overseas),
 });
 
-export const blankDeclaration = (regKey) => ({
-  shipper: DEFAULT_SHIPPER.shipper,
-  shipperPhone: DEFAULT_SHIPPER.shipperPhone,
-  shipperDsn: DEFAULT_SHIPPER.shipperDsn,
+/** Fill the home station into a declaration's empty shipper fields (a value already entered is kept). */
+export const withShipperDefaults = (decl, regKey, home = loadHomeShipper()) => ({
+  ...decl,
+  shipper: decl.shipper || home?.shipper || "",
+  shipperPhone: decl.shipperPhone || home?.shipperPhone || "",
+  shipperDsn: decl.shipperDsn || home?.shipperDsn || "",
+  departure: decl.departure || (home ? departureFor(home, decl, regKey) : ""),
+  place: decl.place || home?.place || "",
+});
+
+export const blankDeclaration = (regKey, home = loadHomeShipper()) => ({
+  shipper: home?.shipper || "",
+  shipperPhone: home?.shipperPhone || "",
+  shipperDsn: home?.shipperDsn || "",
   airWaybill: "",
   consignee: "",
   carrier: "",
@@ -92,10 +142,11 @@ export const blankDeclaration = (regKey) => ({
   reference: "",
   date: new Date().toISOString().slice(0, 10),
   mode: regKey === "cfr" ? "highway" : "airPax",
-  departure: regKey === "afman" ? DEFAULT_SHIPPER.afmanDeparture : "",
+  // highway is the 49 CFR default mode, so its departure box is the origin
+  departure: home ? departureFor(home, { mode: regKey === "cfr" ? "highway" : "airPax" }, regKey) : "",
+  international: Boolean(home?.overseas),
   destination: "",
   radioactive: false,
-  international: false,
   emergencyPhone: "",
   emergencyContact: "",
   // undefined = fill automatically from the ERG guides of the materials added
@@ -111,7 +162,7 @@ export const blankDeclaration = (regKey) => ({
   additionalInfo: undefined,
   signatory: "",
   signatoryTitle: "",
-  place: "",
+  place: home?.place || "",
   certification: CERTIFICATIONS[regKey] || CERTIFICATIONS.cfr,
   lines: [],
 });

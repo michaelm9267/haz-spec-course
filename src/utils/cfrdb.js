@@ -4,6 +4,8 @@
 // search runs and reused, through the same sql.js runtime as the DoDAAC lookup.
 
 import initSqlJs from "./sqljs";
+import { compileQuery, ftsGroups, snippetFor } from "./wildcard";
+import { CFR_SCOPES, cfrFields } from "./searchScopes";
 import { assetUrl } from "./hazard";
 import { sectionFile } from "./cfrRefs";
 
@@ -42,8 +44,43 @@ const words = (q) =>
     .map((t) => `${t}*`)
     .join(" ");
 
-/** Full-text search of the regulatory text, paragraph by paragraph. */
+/**
+ * Wildcard search (utils/wildcard.js): full-text search narrows each OR group to the rows that
+ * have the start of its words, then every candidate is checked against the whole query.
+ */
+function searchCfrWildcard(db, m, { limit, offset, part }) {
+  const partFilter = part ? " and p.section like ?" : "";
+  const partParams = part ? [`${part}.%`] : [];
+  const cols = "p.id, p.section, p.path, p.text, s.title, s.id as sid, p.seq";
+  const found = new Map();
+  for (const fts of ftsGroups(m)) {
+    const rows = fts
+      ? all(db, `select ${cols} from paragraphs_fts f join paragraphs p on p.id = f.rowid join sections s on s.number = p.section where paragraphs_fts match ?${partFilter}`, [fts, ...partParams])
+      : all(db, `select ${cols} from paragraphs p join sections s on s.number = p.section where 1${partFilter}`, partParams);
+    rows.forEach((r) => {
+      if (!found.has(r.id) && m.test(cfrFields(r))) found.set(r.id, r);
+    });
+  }
+  const hits = [...found.values()].sort((a, b) => a.sid - b.sid || a.seq - b.seq);
+  return {
+    total: hits.length,
+    rows: hits.slice(offset, offset + limit).map((r) => ({ section: r.section, path: r.path, title: r.title, snippet: snippetFor(r.text, m) })),
+  };
+}
+
+/**
+ * Full-text search of the regulatory text, paragraph by paragraph. Wildcards: see utils/wildcard.js;
+ * fields (section:, part:, title:, text:): utils/searchScopes.js.
+ */
 export function searchCfr(db, q, { limit = 25, offset = 0, part = "" } = {}) {
+  const m = compileQuery(q, CFR_SCOPES);
+  if (m && !m.plain) {
+    try {
+      return searchCfrWildcard(db, m, { limit, offset, part });
+    } catch {
+      return { total: 0, rows: [] };
+    }
+  }
   const match = words(q);
   if (!match) return { total: 0, rows: [] };
   const partFilter = part ? " and p.section like ?" : "";

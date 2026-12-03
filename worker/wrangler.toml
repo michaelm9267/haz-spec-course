@@ -1,0 +1,13 @@
+# HazRef DoDAAC service (Cloudflare Worker). Deploy from this folder: npx wrangler deploy
+name = "hazref-dodaac"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# the site, and the dev server; add any other address the app is served from
+ALLOWED_ORIGINS = "https://michaelm9267.github.io,http://localhost:3000"
+CACHE_SECONDS = "3600"
+
+# Secrets (not in this file): set once with
+#   npx wrangler secret put TURSO_DATABASE_URL
+#   npx wrangler secret put TURSO_AUTH_TOKEN

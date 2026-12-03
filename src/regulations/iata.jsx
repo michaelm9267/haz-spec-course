@@ -1,4 +1,5 @@
 import React from "react";
+import { itemFields } from "../utils/searchScopes";
 import ClassCard from "../components/ClassCard";
 import { normaliseItem } from "./cfr";
 import { cfrExceptedQuantity, cfrLimitedQuantity } from "../utils/quantities";
@@ -79,7 +80,7 @@ const iata = {
     },
   ],
 
-  filterItem: (i, q) => [i.un, i.name, i.hazardClass, i.raw.labels].some((f) => f.toLowerCase().includes(q)),
+  filterItem: (i, m) => m.test(itemFields(i, true)),
 
   // 49 CFR air rules as the closest public reference
   quantityCards: (i) => [cfrExceptedQuantity(i), cfrLimitedQuantity(i)[1]],

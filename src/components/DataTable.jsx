@@ -1,4 +1,6 @@
 import React from "react";
+import SearchTips from "./SearchTips";
+import { searchTitle } from "../utils/wildcard";
 
 const PAGE_SIZES = [10, 25, 50, 100];
 // On phones each row becomes a card; this column is its title (see tables.css).
@@ -17,6 +19,7 @@ const DataTable = ({
   filter,
   onFilterChange,
   filterPlaceholder,
+  scopes,
   page,
   pageSize,
   onPageChange,
@@ -36,11 +39,13 @@ const DataTable = ({
           onChange={(e) => onFilterChange(e.target.value)}
           placeholder={filterPlaceholder}
           aria-label={filterPlaceholder}
+          title={searchTitle(scopes)}
         />
         <span className="row-count">
           {rows.length.toLocaleString()} {rows.length === 1 ? "entry" : "entries"}
         </span>
       </div>
+      <SearchTips scopes={scopes} />
 
       <div className="table-scroll">
         <table>

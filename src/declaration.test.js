@@ -428,19 +428,36 @@ describe("49 CFR shipping paper in the DAF Form 7507 layout", () => {
 });
 
 describe("shipper defaults and the emergency number dropdown", () => {
-  const { DEFAULT_SHIPPER, withShipperDefaults } = require("./utils/declaration");
+  const { saveHomeShipper, withShipperDefaults } = require("./utils/declaration");
   const { loadDraft } = require("./components/ShippersDeclaration");
+  const HOME = {
+    dodaac: "FA5030",
+    shipper: "FA5030 773 LRS LGRT\n5257 FINLETTER AVE\nJBER, AK 99506",
+    shipperPhone: "(907) 552-2131",
+    shipperDsn: "317-552-2131",
+    departure: "EDF",
+    place: "JBER, AK",
+    overseas: false,
+  };
 
-  test("a new declaration: FA5030 shipper, phone, DSN; EDF departure on AFMAN only", () => {
-    const a = blankDeclaration("afman");
-    expect(a).toMatchObject({ shipper: DEFAULT_SHIPPER.shipper, shipperPhone: "(907) 552-2131", shipperDsn: "317-552-2131", departure: "EDF" });
-    expect(a.shipper).toMatch(/^FA5030 773 LRS LGRT\n5257 FINLETTER AVE\nJBER, AK 99506$/);
-    expect(blankDeclaration("cfr").departure).toBe("");
-    expect(blankDeclaration("iata").departure).toBe("");
-    expect(blankDeclaration("cfr").shipperDsn).toBe("317-552-2131");
+  test("with no home station a new declaration has no shipper", () => {
+    localStorage.clear();
+    expect(blankDeclaration("afman")).toMatchObject({ shipper: "", shipperPhone: "", shipperDsn: "", departure: "" });
+  });
+
+  test("a new declaration starts with the home station: shipper, phone, DSN; its APOE as departure on AFMAN only", () => {
+    localStorage.clear();
+    saveHomeShipper(HOME);
+    expect(blankDeclaration("afman")).toMatchObject({ shipper: HOME.shipper, shipperPhone: "(907) 552-2131", shipperDsn: "317-552-2131", departure: "EDF" });
+    // 49 CFR starts by highway, so its departure box is the origin; IATA is air
+    expect(blankDeclaration("cfr")).toMatchObject({ departure: "JBER, AK", place: "JBER, AK", shipperDsn: "317-552-2131" });
+    expect(blankDeclaration("iata").departure).toBe("EDF");
+    localStorage.clear();
   });
 
   test("a saved draft keeps what was entered and its materials; only empty shipper fields are filled", () => {
+    localStorage.clear();
+    saveHomeShipper(HOME);
     const item = { id: 3, un: "UN1090", name: "Acetone", raw: {} };
     localStorage.setItem(
       "hazref.declaration.afman",
@@ -449,7 +466,9 @@ describe("shipper defaults and the emergency number dropdown", () => {
     const d = loadDraft("afman");
     expect(d).toMatchObject({ shipper: "My unit", shipperPhone: "(907) 552-2131", shipperDsn: "317-552-2131", departure: "EDF" });
     expect(d.lines).toHaveLength(1);
-    expect(withShipperDefaults({ departure: "" }, "cfr").departure).toBe("");
+    expect(withShipperDefaults({ departure: "", mode: "airPax" }, "cfr").departure).toBe("EDF");
+    expect(withShipperDefaults({ departure: "", mode: "rail" }, "cfr").departure).toBe("JBER, AK");
+    localStorage.clear();
   });
 
   test("the emergency number dropdown fills the phone and contact; Automatic clears them; Other keeps the field empty", async () => {

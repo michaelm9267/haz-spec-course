@@ -32,3 +32,6 @@ __pycache__/
 
 # 49 CFR build cache (downloads)
 scripts/cfr/.cache/
+
+# full source databases (the site gets slim copies built from them)
+/data-raw/

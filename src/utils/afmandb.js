@@ -4,6 +4,8 @@
 // sql.js runtime as the DoDAAC lookup. Built by scripts/afman/build_afman.py.
 
 import initSqlJs from "./sqljs";
+import { compileQuery, ftsGroups, snippetFor } from "./wildcard";
+import { AFMAN_SCOPES, afmanFields } from "./searchScopes";
 import { assetUrl } from "./hazard";
 
 export const AFMAN_DB_PATH = "data/AFMAN24-604.sqlite";
@@ -72,6 +74,36 @@ const KIND_ORDER = { paragraph: 0, table: 1, figure: 2, special_provision: 3, it
 const terms = (q) => (String(q).match(/[\p{L}\p{N}]+/gu) || []).slice(0, 8);
 
 /**
+ * Wildcard search (utils/wildcard.js): full-text search narrows each OR group to the records
+ * that have the start of its words; every candidate is then checked against the whole query.
+ * Title matches first, then by kind.
+ */
+function searchAfmanWildcard(db, m, { limit, offset, kind }) {
+  const kindFilter = kind ? " and kind = ?" : "";
+  const kindParams = kind ? [kind] : [];
+  const found = new Map();
+  for (const fts of ftsGroups(m)) {
+    const rows = fts
+      ? all(db, `select rowid as id, kind, ref, title, text from search where search match ?${kindFilter}`, [fts, ...kindParams])
+      : all(db, `select rowid as id, kind, ref, title, text from search where 1${kindFilter}`, kindParams);
+    rows.forEach((r) => {
+      if (!found.has(r.id) && m.test(afmanFields(r))) found.set(r.id, r);
+    });
+  }
+  const inTitle = m.highlight && new RegExp(m.highlight.source, "iu");
+  const rows = [...found.values()].map((r) => ({
+    kind: r.kind,
+    ref: r.ref,
+    title: r.title,
+    snippet: snippetFor(r.text, m),
+    // title matches first: a searched word appears in the title
+    score: (inTitle && inTitle.test(r.title) ? 50 : 0) - (KIND_ORDER[r.kind] ?? 9) * 0.01,
+  }));
+  rows.sort((a, b) => b.score - a.score);
+  return { rows: rows.slice(offset, offset + limit), total: rows.length };
+}
+
+/**
  * Search: direct references first (paragraph, table, figure, UN/ID, special provision,
  * acronym), then full text ranked by how many times the words occur, with title matches first.
  */
@@ -103,6 +135,14 @@ export function searchAfman(db, q, { limit = 25, offset = 0, kind = "" } = {}) {
     all(db, "select code, text from special_provisions where code = ?", [sp[1].toUpperCase()]).forEach((r) => direct.push({ kind: "special_provision", ref: r.code, title: `Special provision ${r.code}`, text: r.text.slice(0, 160) }));
   all(db, "select acronym, expansion from acronyms where acronym = ? collate nocase", [s]).forEach((r) => direct.push({ kind: "acronym", ref: r.acronym, title: `${r.acronym} — ${r.expansion}` }));
 
+  const m = compileQuery(s, AFMAN_SCOPES);
+  if (m && !m.plain) {
+    try {
+      return { direct, ...searchAfmanWildcard(db, m, { limit, offset, kind }) };
+    } catch {
+      return { direct, rows: [], total: 0 };
+    }
+  }
   const words = terms(s);
   if (!words.length) return { direct, rows: [], total: 0 };
   const match = words.map((w) => `${w}*`).join(" ");

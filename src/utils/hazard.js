@@ -1,4 +1,6 @@
 import HC from "../data-file/hazardClasses.json";
+import { searchList } from "./wildcard";
+import { ITEM_SCOPES, itemFields } from "./searchScopes";
 
 /** Prefix a public-folder path so it works when deployed under a sub-path (e.g. GitHub Pages). */
 export const assetUrl = (path) =>
@@ -39,18 +41,11 @@ export const findEquivalent = (item, items) => {
   );
 };
 
-/** Search table entries by UN/ID number or name; prefix matches rank first. */
+/**
+ * Search table entries by UN/ID number or name, with the wildcards of utils/wildcard.js and the
+ * item fields of utils/searchScopes.js (un:, name:, class:, sub:, pg:, sp:, sym:); prefix
+ * matches rank first.
+ */
 export function searchItems(items, rawQuery, { limit = 12, filter = (i) => Boolean(i.hazardClass) } = {}) {
-  const q = rawQuery.toLowerCase().trim();
-  if (!q) return [];
-  const starts = [];
-  const contains = [];
-  for (const i of items) {
-    if (!filter(i)) continue;
-    const un = (i.un || "").toLowerCase();
-    const n = i.name.toLowerCase();
-    if (un.startsWith(q) || un.replace(/^(un|na|id)/, "").startsWith(q) || n.startsWith(q)) starts.push(i);
-    else if (un.includes(q) || n.includes(q)) contains.push(i);
-  }
-  return [...starts, ...contains].slice(0, limit);
+  return searchList(items, rawQuery, (i) => itemFields(i), { limit, accept: filter, scopes: ITEM_SCOPES });
 }

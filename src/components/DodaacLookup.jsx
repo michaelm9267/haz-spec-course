@@ -1,7 +1,11 @@
 import React, { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import DodaacPicker, { useDodaacDb } from "./DodaacPicker";
-import { formatAddress, isDodaac, isPlaceholder, lookupDodaac } from "../utils/dodaac";
+import DodaacPicker from "./DodaacPicker";
+import { formatAddress, isDodaac, isPlaceholder } from "../utils/dodaac";
+import { remoteDodaacs } from "../utils/dodaacSource";
+import { useDodaacQuery } from "./useDodaacQuery";
+import SearchTips from "./SearchTips";
+import { DODAAC_SCOPES } from "../utils/searchScopes";
 import "../Styles/declaration.css";
 
 const PORTS = [
@@ -25,7 +29,8 @@ const AddressCard = ({ a, primary }) => {
       <div className="decl-line-head">
         <strong>{a.name || a.dodaac}</strong>
         <span className="decl-muted">
-          {a.records} record{a.records === 1 ? "" : "s"} · address type {a.types.join(", ")}
+          {a.records} record{a.records === 1 ? "" : "s"}
+          {a.types.length > 0 && ` · address type ${a.types.join(", ")}`}
           {a.overseas ? " · overseas" : ""}
         </span>
         <button type="button" className="decl-secondary dodaac-copy" onClick={copy}>
@@ -50,8 +55,8 @@ const AddressCard = ({ a, primary }) => {
 const DodaacLookup = () => {
   const [params, setParams] = useSearchParams();
   const code = (params.get("code") || "").toUpperCase();
-  const { db, error, loading } = useDodaacDb(isDodaac(code));
-  const addresses = db && isDodaac(code) ? lookupDodaac(db, code) : [];
+  const { data, error, loading } = useDodaacQuery("lookup", { code }, isDodaac(code));
+  const addresses = data || [];
   const [main, ...others] = addresses;
 
   return (
@@ -64,14 +69,15 @@ const DodaacLookup = () => {
 
       <section className="calc-card">
         <DodaacPicker onPick={(a) => setParams({ code: a.dodaac })} />
+        <SearchTips scopes={DODAAC_SCOPES} />
       </section>
 
       {isDodaac(code) && (
         <section className="calc-card" aria-live="polite">
           <h2>{code}</h2>
           {error && <p className="status">{error.message || "Couldn't load the DoDAAC database."}</p>}
-          {loading && <p className="status">Loading DoDAAC database…</p>}
-          {db && !main && <p className="status">No records for {code}.</p>}
+          {loading && <p className="status">{remoteDodaacs ? "Looking it up…" : "Loading DoDAAC database…"}</p>}
+          {data && !main && <p className="status">No records for {code}.</p>}
           {main && isPlaceholder(addresses) && (
             <p className="note">
               {code} is a generic or placeholder code: it is recorded for {addresses.length} unrelated addresses.

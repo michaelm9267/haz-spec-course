@@ -6,6 +6,10 @@ import BottleConversion from "./BottleConversion";
 import { LimitedQuantityCalculator, RadionuclideCalculator, TransportIndexCalculator } from "./RadioactiveCalculators";
 import { useRegulation } from "../regulations/RegulationContext";
 import { CYLINDERS, GAS_DATA, PRESSURE_UNITS, VOLUME_UNITS, cylinderContents, fToC, gasState } from "../utils/gas";
+import { searchList, searchTitle } from "../utils/wildcard";
+import { ITEM_SCOPES, itemFields } from "../utils/searchScopes";
+import { paginate } from "../utils/paging";
+import ResultsPager from "./ResultsPager";
 import "../Styles/calculators.css";
 import "../Styles/tables.css";
 
@@ -33,33 +37,26 @@ const STATE_NOTES = {
     "This entry is an article (an aerosol, cartridge or similar), not a gas cylinder, so this calculator does not apply.",
 };
 
-const MAX_RESULTS = 10;
-
-const searchGases = (items, raw) => {
-  const q = raw.toLowerCase().trim();
-  if (!q) return [];
-  const starts = [];
-  const contains = [];
-  for (const i of items) {
-    if (!i.hazardClass.startsWith("2") || !i.un) continue;
-    const un = i.un.toLowerCase();
-    const n = i.name.toLowerCase();
-    if (un.startsWith(q) || un.replace(/^(un|na|id)/, "").startsWith(q) || n.startsWith(q)) starts.push(i);
-    else if (un.includes(q) || n.includes(q)) contains.push(i);
-  }
-  return [...starts, ...contains].slice(0, MAX_RESULTS);
-};
+const searchGases = (items, raw) =>
+  searchList(items, raw, (i) => itemFields(i), { accept: (i) => i.hazardClass.startsWith("2") && Boolean(i.un), scopes: ITEM_SCOPES });
 
 /** Pick a Class 2 entry by UN number or name from the active regulation's table. */
 const GasPicker = ({ items, onSelect }) => {
   const [q, setQ] = useState("");
-  const results = useMemo(() => searchGases(items, q), [items, q]);
+  // every match, a page at a time (20% of them, 10 to 50 per page)
+  const matches = useMemo(() => searchGases(items, q), [items, q]);
+  const [page, setPage] = useState(1);
+  const shown = paginate(matches, page);
+  const results = shown.rows;
   return (
     <div className="gas-picker">
-      <input
+      <input title={searchTitle(ITEM_SCOPES)}
         type="search"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setPage(1);
+        }}
         placeholder="Search Class 2 gases by UN number or name (e.g. 1066, nitrogen)"
         aria-label="UN number"
       />
@@ -78,6 +75,7 @@ const GasPicker = ({ items, onSelect }) => {
               </button>
             </li>
           ))}
+          <ResultsPager info={shown} onPage={setPage} />
         </ul>
       )}
     </div>

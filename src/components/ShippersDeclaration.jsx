@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useRegulation } from "../regulations/RegulationContext";
 import ItemPicker from "./ItemPicker";
 import DodaacPicker from "./DodaacPicker";
+import HomeStation from "./HomeStation";
 import { formatAddress } from "../utils/dodaac";
 import DafForm7507 from "./DafForm7507";
 import { EMERGENCY_NUMBERS, emergencyContacts, ergFor, ergText, intlEmergencyContact, loadErg } from "../utils/erg";
@@ -14,6 +15,10 @@ import {
   UNITS,
   afmanLimitedQuantityPacking,
   blankDeclaration,
+  fillShipper,
+  shipperFromDodaac,
+  loadHomeShipper,
+  saveHomeShipper,
   withShipperDefaults,
   checkDeclaration,
   classText,
@@ -264,6 +269,8 @@ const EmergencyNumberSelect = ({ phone, auto, onChange, label = "Choose a 24-hou
 
 // ---------- page ----------
 
+const HOME_SKIPPED = "hazref.homeShipper.skipped";
+
 const ShippersDeclaration = () => {
   const { key, config, data } = useRegulation();
   const [chapter3] = useChapter3();
@@ -287,6 +294,16 @@ const ShippersDeclaration = () => {
     }
   };
   const docRef = useRef(null);
+  // Home station (default shipper): asked for on the first visit, until set or put off for this visit.
+  const [home, setHome] = useState(loadHomeShipper);
+  const [askHome, setAskHome] = useState(() => {
+    if (loadHomeShipper()) return false;
+    try {
+      return sessionStorage.getItem(HOME_SKIPPED) !== "1";
+    } catch {
+      return true;
+    }
+  });
   // lay the form out at letter width for any print (a phone's Share → Print, Ctrl/Cmd+P)
   useEffect(() => watchPrinting(), []);
   const [erg, setErg] = useState(null);
@@ -374,6 +391,39 @@ const ShippersDeclaration = () => {
   const errors = issues.filter((i) => i.level === "error");
   const isAfman = key === "afman";
   const isIata = key === "iata";
+  const setHomeStation = (h) => {
+    saveHomeShipper(h);
+    setHome(h);
+    setAskHome(false);
+    setDecl(fillShipper(decl, h, key));
+  };
+  const putOffHome = () => {
+    setAskHome(false);
+    if (!home) {
+      try {
+        sessionStorage.setItem(HOME_SKIPPED, "1");
+      } catch {
+        // storage unavailable
+      }
+    }
+  };
+  // keep what's typed in the shipper boxes as the default (e.g. a phone or DSN the DoDAAC record lacks)
+  const saveShipperAsHome = () => {
+    const surface = key === "cfr" && !isAir(decl);
+    const h = {
+      dodaac: (decl.shipper.match(/^[A-Z0-9]{6}\b/i) || [home?.dodaac || ""])[0].toUpperCase(),
+      shipper: decl.shipper,
+      shipperPhone: decl.shipperPhone || "",
+      shipperDsn: decl.shipperDsn || "",
+      departure: surface ? home?.departure || "" : decl.departure,
+      place: decl.place || home?.place || "",
+      overseas: Boolean(home?.overseas),
+    };
+    saveHomeShipper(h);
+    setHome(h);
+  };
+  const homeMatches =
+    home && decl.shipper === home.shipper && (decl.shipperPhone || "") === home.shipperPhone && (decl.shipperDsn || "") === home.shipperDsn;
   const reset = () => {
     if (window.confirm("Clear the whole form?")) {
       setDecl(blankDeclaration(key));
@@ -409,8 +459,32 @@ const ShippersDeclaration = () => {
         </p>
       )}
 
+      {askHome && <HomeStation current={home} onSet={setHomeStation} onClose={putOffHome} />}
+
       <section className="calc-card no-print">
         <h2>Shipment</h2>
+        <p className="home-bar">
+          {home ? (
+            <>
+              Default shipper: <strong>{home.shipper.split("\n")[0]}</strong>
+            </>
+          ) : (
+            "No default shipper set."
+          )}{" "}
+          {!askHome && (
+            <button type="button" className="decl-link" onClick={() => setAskHome(true)}>
+              {home ? "Change" : "Set your home station"}
+            </button>
+          )}
+          {decl.shipper.trim() && !homeMatches && (
+            <>
+              {" "}
+              <button type="button" className="decl-link" onClick={saveShipperAsHome}>
+                Save the shipper below as my default
+              </button>
+            </>
+          )}
+        </p>
         <div className="decl-fields">
           <div className="decl-field wide">
             <label className="decl-field">
@@ -421,7 +495,7 @@ const ShippersDeclaration = () => {
             <DodaacPicker
               label="Fill shipper from a DoDAAC"
               placeholder="Fill from DoDAAC: code, unit, base or ZIP"
-              onPick={(a) => setDecl({ ...decl, shipper: formatAddress(a), international: decl.international || a.overseas })}
+              onPick={(a) => setDecl(fillShipper(decl, shipperFromDodaac(a), key))}
             />
           </div>
           <div className="decl-field wide">

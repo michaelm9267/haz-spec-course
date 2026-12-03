@@ -3,6 +3,9 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { cfrHref, pathKey, splitCfrRefs } from "../utils/cfrRefs";
 import { afmanHref, findAfmanRefs } from "../utils/afmanRefs";
 import { fetchJson, fetchSection, loadCfrDb, searchCfr } from "../utils/cfrdb";
+import { compileQuery, searchTitle } from "../utils/wildcard";
+import { CFR_SCOPES, RULE_SCOPES, ruleFields } from "../utils/searchScopes";
+import SearchTips from "./SearchTips";
 import cfrMeta from "../data-file/cfr/meta.json";
 import "../Styles/cfr.css";
 
@@ -425,7 +428,7 @@ const Search = ({ embedded }) => {
       >
         <label className="decl-field">
           <span>Search the regulatory text</span>
-          <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. lithium battery state of charge, overpack, absorbent" aria-label="Search the regulatory text" />
+          <input title={searchTitle(CFR_SCOPES)} type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. lithium battery state of charge, overpack, absorbent" aria-label="Search the regulatory text" />
         </label>
         <label className="decl-field">
           <span>Part</span>
@@ -442,6 +445,7 @@ const Search = ({ embedded }) => {
           Search
         </button>
       </form>
+      <SearchTips scopes={CFR_SCOPES} />
       <p className="q-disclaimer">The first search downloads the full 49 CFR database (about 24 MB); later searches are instant.</p>
       {error && <p className="note">{error.message}</p>}
       {q && !db && !error && <p className="status">Loading the 49 CFR database…</p>}
@@ -486,14 +490,16 @@ const Search = ({ embedded }) => {
 const Rules = () => {
   const { data, error } = useJson("data/cfr/rules.json");
   const [q, setQ] = useState("");
-  const rows = (data || []).filter((r) => !q || `${r.title} ${r.number} ${r.dockets.join(" ")} ${r.parts.join(" ")}`.toLowerCase().includes(q.toLowerCase()));
+  const m = compileQuery(q, RULE_SCOPES);
+  const rows = (data || []).filter((r) => !m || m.test(ruleFields(r)));
   return (
     <>
       <p>
         PHMSA final rules in the Federal Register that amend Parts 105–110 and 171–180 (Federal Register API). They're the source of amendments, not regulatory text: the
         sections above are the text in force on the eCFR date.
       </p>
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by title, docket (HM-215), number or part" aria-label="Filter rulemakings" />
+      <input title={searchTitle(RULE_SCOPES)} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by title, docket (HM-215), number or part" aria-label="Filter rulemakings" />
+      <SearchTips scopes={RULE_SCOPES} />
       {error && <p className="note">{error.message}</p>}
       <table className="data-table">
         <thead>

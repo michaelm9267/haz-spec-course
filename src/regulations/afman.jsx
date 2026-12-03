@@ -1,9 +1,10 @@
 import { getHazardClass, splitList } from "../utils/hazard";
+import { itemFields } from "../utils/searchScopes";
 import React from "react";
 import { Link } from "react-router-dom";
 import { afmanExceptedQuantity, afmanLimitedQuantity } from "../utils/quantities";
 import { CfrText } from "../components/CfrViews";
-import { AfmanDataStatus, AfmanLibrary } from "../components/AfmanViews";
+import { AfmanLibrary } from "../components/AfmanViews";
 
 export const afmanEdition = "6 June 2025, incorporating Change 1 dated 17 August 2026";
 export const afmanManualUrl =
@@ -76,11 +77,11 @@ const afman = {
       })),
       sourceNote: (
         <>
-          Source: AFMAN 24-604 ({afmanEdition}), Attachment 4 Tables A4.1–A4.3. <AfmanDataStatus /> Full text: <Link to="/afman24604">AFMAN 24-604 library</Link>.
+          Source: AFMAN 24-604 ({afmanEdition}), Attachment 4 Tables A4.1–A4.3. Full text: <Link to="/afman24604">AFMAN 24-604 library</Link>.
         </>
       ),
       sourceUrl: afmanManualUrl,
-      provisionsMissingText: "Not defined in Table A4.2 of this edition (flagged for review in the AFMAN data quality report).",
+      provisionsMissingText: "Not defined in Table A4.2 of this edition.",
     };
   },
 
@@ -95,7 +96,7 @@ const afman = {
     { key: "para", header: "Packing Para", width: "8rem", render: (i) => i.raw.PackingPara },
   ],
 
-  filterItem: (i, q) => [i.un, i.name, i.hazardClass, i.raw.SubClass].some((f) => f.toLowerCase().includes(q)),
+  filterItem: (i, m) => m.test(itemFields(i, true)),
 
   quantityCards: (i) => [afmanExceptedQuantity(i), afmanLimitedQuantity(i)],
 

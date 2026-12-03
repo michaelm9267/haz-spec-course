@@ -1,6 +1,7 @@
 import React from "react";
+import ResultsPager from "./ResultsPager";
 
-const SearchResults = ({ results, highlighted, onHighlight, onSelect }) => (
+const SearchResults = ({ results, highlighted, onHighlight, onSelect, paging, onPage }) => (
   <ul className="search-results" id="search-results" role="listbox">
     {results.length === 0 && <li className="no-results">No matches found</li>}
     {results.map((item, index) => (
@@ -20,6 +21,7 @@ const SearchResults = ({ results, highlighted, onHighlight, onSelect }) => (
         <span>{item.name}</span>
       </li>
     ))}
+    <ResultsPager info={paging} onPage={onPage} />
   </ul>
 );
 

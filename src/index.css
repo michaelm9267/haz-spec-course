@@ -80,3 +80,71 @@ button:disabled {
   text-align: center;
   color: var(--text-muted);
 }
+
+/* "Search tips" disclosure (components/SearchTips.jsx) */
+.search-tips {
+  margin: 4px 0 10px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.search-tips summary {
+  cursor: pointer;
+  width: max-content;
+}
+.search-tips table {
+  margin-top: 6px;
+  border-collapse: collapse;
+}
+.search-tips th,
+.search-tips td {
+  padding: 2px 12px 2px 0;
+  text-align: left;
+  font-weight: normal;
+  vertical-align: top;
+}
+.search-tips code {
+  font-size: 0.85rem;
+}
+.search-tips p {
+  margin: 6px 0 0;
+}
+
+/* Prev / Next row at the end of a search dropdown (components/ResultsPager.jsx) */
+ul > li.results-pager,
+ul > li.results-pager:hover {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  background: var(--surface-alt);
+  border-top: 1px solid var(--border);
+  list-style: none;
+  cursor: default;
+}
+.results-pager-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+ul > li.results-pager .results-pager-buttons button {
+  width: auto;
+  margin: 0;
+  text-align: center;
+  font: inherit;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+ul > li.results-pager .results-pager-buttons button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

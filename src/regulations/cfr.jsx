@@ -1,4 +1,5 @@
 import React from "react";
+import { MARINE_SCOPES, RADIONUCLIDE_SCOPES, itemFields, marineFields, radionuclideFields } from "../utils/searchScopes";
 import { Link } from "react-router-dom";
 import ClassCard from "../components/ClassCard";
 import { CfrDataStatus, CfrLibrary } from "../components/CfrViews";
@@ -121,7 +122,7 @@ const cfr = {
     { key: "cao", header: "Cargo aircraft only", width: "8rem", render: (i) => i.raw.qtyCargo },
   ],
 
-  filterItem: (i, q) => [i.un, i.name, i.hazardClass, i.raw.labels].some((f) => f.toLowerCase().includes(q)),
+  filterItem: (i, m) => m.test(itemFields(i, true)),
 
   quantityCards: (i) => [cfrExceptedQuantity(i), ...cfrLimitedQuantity(i)],
 
@@ -145,7 +146,8 @@ const cfr = {
       rows: data.radionuclides,
       filterPlaceholder: "Filter by radionuclide",
       getRowKey: (r, i) => `${r.radionuclide}|${i}`,
-      filterRow: (r, q) => r.radionuclide.toLowerCase().includes(q),
+      filterRow: (r, m) => m.test(radionuclideFields(r)),
+      scopes: RADIONUCLIDE_SCOPES,
       columns: [
         { key: "radionuclide", header: "Radionuclide" },
         { key: "atomicNumber", header: "Atomic number", width: "8rem" },
@@ -159,7 +161,8 @@ const cfr = {
       rows: data.marinePollutants,
       filterPlaceholder: "Filter by name",
       getRowKey: (r, i) => `${r.name}|${i}`,
-      filterRow: (r, q) => r.name.toLowerCase().includes(q),
+      filterRow: (r, m) => m.test(marineFields(r)),
+      scopes: MARINE_SCOPES,
       columns: [
         { key: "name", header: "Marine pollutant" },
         { key: "severe", header: "Severe (PP)", width: "8rem", render: (r) => (r.severe ? "PP — severe marine pollutant" : "") },

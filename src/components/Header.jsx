@@ -3,27 +3,14 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SearchResults from "./SearchResults";
 import { REGULATIONS, useRegulation } from "../regulations/RegulationContext";
 import { courseAvailable } from "../utils/courseAvailability";
+import { searchList, searchTitle } from "../utils/wildcard";
+import { ITEM_SCOPES, itemFields } from "../utils/searchScopes";
+import { paginate } from "../utils/paging";
 import "../Styles/header.css";
 
-const MAX_RESULTS = 20;
-
-const search = (items, rawQuery) => {
-  const query = rawQuery.toLowerCase().trim().replace(/\s+/g, " ");
-  if (!query) return [];
-  const starts = [];
-  const contains = [];
-  for (const item of items) {
-    const un = item.un.toLowerCase();
-    const psn = item.name.toLowerCase();
-    if (un.startsWith(query) || un.replace(/^(un|na|id)/, "").startsWith(query) || psn.startsWith(query)) {
-      starts.push(item);
-    } else if (un.includes(query) || psn.includes(query)) {
-      contains.push(item);
-    }
-  }
-  // Prefix matches are more likely what the user wants, so rank them first.
-  return [...starts, ...contains].slice(0, MAX_RESULTS);
-};
+// Wildcards work here too (utils/wildcard.js); prefix matches rank first.
+// every match; the dropdown shows them a page at a time (utils/paging.js)
+const search = (items, rawQuery) => searchList(items, rawQuery, (i) => itemFields(i), { scopes: ITEM_SCOPES });
 
 const RegulationSwitch = () => {
   const { key, switchTo } = useRegulation();
@@ -58,7 +45,14 @@ const Header = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
-  const results = useMemo(() => (items ? search(items, query) : []), [items, query]);
+  const matches = useMemo(() => (items ? search(items, query) : []), [items, query]);
+  const [page, setPage] = useState(1);
+  const shown = paginate(matches, page);
+  const results = shown.rows;
+  const turn = (p) => {
+    setPage(Math.min(Math.max(1, p), shown.pages));
+    setHighlighted(0);
+  };
 
   // Close the dropdown when clicking anywhere outside the search box.
   useEffect(() => {
@@ -80,6 +74,7 @@ const Header = () => {
   const handleChange = (e) => {
     setQuery(e.target.value);
     setHighlighted(0);
+    setPage(1);
     setOpen(true);
   };
 
@@ -94,6 +89,9 @@ const Header = () => {
     } else if (e.key === "Enter") {
       e.preventDefault();
       selectItem(results[highlighted]);
+    } else if ((e.key === "PageDown" || e.key === "PageUp") && shown.pages > 1) {
+      e.preventDefault();
+      turn(shown.page + (e.key === "PageDown" ? 1 : -1));
     } else if (e.key === "Escape") {
       setOpen(false);
     }
@@ -108,7 +106,7 @@ const Header = () => {
       </NavLink>
       <RegulationSwitch />
       <div className="search-bar" ref={containerRef}>
-        <input
+        <input title={searchTitle(ITEM_SCOPES)}
           value={query}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
@@ -127,6 +125,8 @@ const Header = () => {
             highlighted={highlighted}
             onHighlight={setHighlighted}
             onSelect={selectItem}
+            paging={shown}
+            onPage={turn}
           />
         )}
       </div>

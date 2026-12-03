@@ -3,13 +3,16 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { CfrText } from "./CfrViews";
 import { afmanHref, containerFor } from "../utils/afmanRefs";
 import { fetchAfmanIndex, fetchContainer, loadAfmanDb, searchAfman } from "../utils/afmandb";
+import { compileQuery, searchTitle } from "../utils/wildcard";
+import { AFMAN_SCOPES, GLOSSARY_SCOPES, glossaryFields } from "../utils/searchScopes";
+import SearchTips from "./SearchTips";
 import { assetUrl } from "../utils/hazard";
 import afmanMeta from "../data-file/afman/meta.json";
 import "../Styles/cfr.css";
 import "../Styles/afman.css";
 
 // AFMAN 24-604 library: the whole publication by chapter/attachment, with paragraph pages
-// (#/afman24604/A14.3.5), tables, figures, glossary, search and data quality. Built from the
+// (#/afman24604/A14.3.5), tables, figures, glossary and search. Built from the
 // PDF by scripts/afman/build_afman.py; every record shows where it came from.
 
 const STATUS = {
@@ -26,8 +29,7 @@ const pdfLink = (page) => `${afmanMeta.sourceUrl}#page=${page}`;
 export const AfmanDataStatus = () => (
   <span className="cfr-status">
     AFMAN 24-604, {afmanMeta.edition}
-    {afmanMeta.change && `, incorporating ${afmanMeta.change}`} · source SHA-256 {String(afmanMeta.sha256).slice(0, 12)}… · automated checks:{" "}
-    <Link to="/afman24604?tab=quality">{afmanMeta.validation}</Link> ({afmanMeta.checks})
+    {afmanMeta.change && `, incorporating ${afmanMeta.change}`}
   </span>
 );
 
@@ -270,7 +272,7 @@ export const AfmanDoc = () => {
 };
 
 // ---------- library ----------
-const TABS = { contents: "Contents", search: "Search", glossary: "Glossary", figures: "Figures", quality: "Data quality" };
+const TABS = { contents: "Contents", search: "Search", glossary: "Glossary", figures: "Figures" };
 
 export const AfmanLibrary = ({ embedded = false }) => {
   const [params, setParams] = useSearchParams();
@@ -302,7 +304,6 @@ export const AfmanLibrary = ({ embedded = false }) => {
       {tab === "search" && <Search />}
       {index && tab === "glossary" && <Glossary index={index} />}
       {index && tab === "figures" && <Figures index={index} />}
-      {index && tab === "quality" && <Quality index={index} />}
     </section>
   );
 };
@@ -409,7 +410,7 @@ const Search = () => {
       >
         <label className="decl-field">
           <span>Search AFMAN 24-604</span>
-          <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Keyword, UN1090, A3.3.2.7, Table A19.2, P4, HMMWV, overpack…" aria-label="Search AFMAN 24-604" />
+          <input title={searchTitle(AFMAN_SCOPES)} type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Keyword, UN1090, A3.3.2.7, Table A19.2, P4, HMMWV, overpack…" aria-label="Search AFMAN 24-604" />
         </label>
         <label className="decl-field">
           <span>Only</span>
@@ -428,6 +429,7 @@ const Search = () => {
           Search
         </button>
       </form>
+      <SearchTips scopes={AFMAN_SCOPES} />
       <p className="q-disclaimer">The first search downloads the AFMAN database (about 6 MB).</p>
       {error && <p className="note">{error.message}</p>}
       {q && !db && !error && <p className="status">Loading the AFMAN database…</p>}
@@ -484,12 +486,13 @@ const Search = () => {
 const Glossary = ({ index }) => {
   const [params] = useSearchParams();
   const [q, setQ] = useState(params.get("g") || "");
-  const f = q.toLowerCase();
-  const defs = index.glossary.definitions.filter((d) => !f || d.term.toLowerCase().includes(f) || d.text.toLowerCase().includes(f));
-  const acrs = index.glossary.acronyms.filter((d) => !f || d.term.toLowerCase().includes(f) || d.text.toLowerCase().includes(f));
+  const m = compileQuery(q, GLOSSARY_SCOPES);
+  const defs = index.glossary.definitions.filter((d) => !m || m.test(glossaryFields(d, "definition")));
+  const acrs = index.glossary.acronyms.filter((d) => !m || m.test(glossaryFields(d, "acronym")));
   return (
     <>
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter terms and acronyms" aria-label="Filter glossary" />
+      <input title={searchTitle(GLOSSARY_SCOPES)} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter terms and acronyms" aria-label="Filter glossary" />
+      <SearchTips scopes={GLOSSARY_SCOPES} />
       <p className="q-disclaimer">Official definitions and acronyms from Attachment 1, word for word. HazRef adds no explanations here.</p>
       <h2>Terms ({defs.length})</h2>
       <dl className="afman-glossary">
@@ -528,35 +531,4 @@ const Figures = ({ index }) => (
       </figure>
     ))}
   </div>
-);
-
-const Quality = ({ index }) => (
-  <>
-    <p>
-      Automated checks on the extraction: <strong>{index.validation.status}</strong>. These test completeness and consistency against the PDF's own structure (its
-      bookmarks, numbering and tables); they are not a regulatory review. Records are “structurally validated” at most — none is marked source verified or manually reviewed
-      until a person does so.
-    </p>
-    <ul className="cfr-checks">
-      {index.validation.checks.map((c) => (
-        <li key={c.check} className={`cfr-check-${c.status}`}>
-          <strong>{c.status === "pass" ? "Passed" : c.status === "warn" ? "Warning" : "Failed"}:</strong> {c.check}
-          {c.detail && c.status !== "pass" && <div className="q-disclaimer">{c.detail}</div>}
-        </li>
-      ))}
-    </ul>
-    <h2>Anomalies in the source or the extraction ({index.validation.anomalies.length})</h2>
-    <ul>
-      {index.validation.anomalies.map((a, i) => (
-        <li key={i}>
-          <strong>{a.kind.replace(/_/g, " ")}</strong>
-          {a.ref && <> — <CfrText text={a.ref} /></>}
-          {a.page && ` (PDF p. ${a.page})`}: {a.detail}
-        </li>
-      ))}
-    </ul>
-    <p className="q-disclaimer">
-      Source file: {index.source.file}, {index.source.pdf_pages} pages, SHA-256 {index.source.sha256}. {index.source.retrieval}
-    </p>
-  </>
 );
