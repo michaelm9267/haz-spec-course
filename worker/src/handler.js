@@ -38,7 +38,8 @@ export async function answer(method, url, exec, points) {
   if ([...u.searchParams.keys()].length > 6) return { status: 400, body: { error: "Too many arguments" } };
   let gen;
   try {
-    gen = queryFor(op, Object.fromEntries(u.searchParams), points);
+    // the service's database has the search index (scripts/dodaac/search_index.sql)
+    gen = queryFor(op, Object.fromEntries(u.searchParams), points, { indexed: true });
   } catch (e) {
     return { status: 400, body: { error: e.message } };
   }

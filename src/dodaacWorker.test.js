@@ -99,3 +99,36 @@ test("with REACT_APP_DODAAC_API set, the app asks the service instead of downloa
     else process.env.REACT_APP_DODAAC_API = saved;
   }
 });
+
+test("the search index (the service's copy) gives the same answers, reading only matching records", () => {
+  // a slice of the real database, with and without scripts/dodaac/search_index.sql applied
+  const SQL = db.constructor;
+  const slice = () => {
+    const d = new SQL(db.export());
+    d.run("DELETE FROM dodaacs WHERE NOT (ORGN_ZIP LIKE '99%' OR DODAAC_ID LIKE 'FB2%' OR DODAAC_ID LIKE 'WC%' OR ORGN_CITY LIKE 'HILL%')");
+    return d;
+  };
+  const plain = slice();
+  const indexed = slice();
+  indexed.exec(fs.readFileSync(path.join(ROOT, "scripts/dodaac/search_index.sql"), "utf8"));
+  const queries = ["FB", "hill afb", "773 LRS", "995", "fa50", "50%", "zz", "FB20##", "dodaac:WC*", "state:AK unit:*LRS*", '"773 LRS" JBER', "65 LRS | 18 LRS", "-state:AK FB", "^FB", "zip:995*", "WC??"];
+  for (const q of queries) {
+    for (const op of ["page", "count"]) {
+      expect([q, runSync(indexed, queryFor(op, { q }, points, { indexed: true }))]).toEqual([q, runSync(plain, queryFor(op, { q }, points))]);
+    }
+  }
+  expect(runSync(indexed, queryFor("popular", { limit: "8" }, points, { indexed: true }))).toEqual(runSync(plain, queryFor("popular", { limit: "8" }, points)));
+  // narrowed: "hill afb" looks at a few records, not the whole table
+  const seen = [];
+  const gen = queryFor("count", { q: "hill afb" }, points, { indexed: true });
+  let step = gen.next();
+  while (!step.done) {
+    seen.push(step.value.sql);
+    step = gen.next(runSync(indexed, (function* one(v) { return yield v; })(step.value)));
+  }
+  expect(seen.join(" ")).toMatch(/dodaac_grams/);
+  // and a database without the index is searched as before, even when asked to use one
+  expect(runSync(plain, queryFor("page", { q: "hill afb" }, points, { indexed: true }))).toEqual(runSync(plain, queryFor("page", { q: "hill afb" }, points)));
+  plain.close();
+  indexed.close();
+});

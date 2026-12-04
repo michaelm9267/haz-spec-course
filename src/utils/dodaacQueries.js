@@ -263,6 +263,74 @@ export const isPlaceholder = (addresses) => new Set(addresses.map((a) => a.name.
 
 const escapeLike = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
+// ---------- the search index (only in the service's copy) ----------
+// Searches look for text anywhere in a field, which no ordinary index answers, so without help
+// every search reads the whole table. The copy on Turso has a search index (built by
+// scripts/dodaac/search_index.sql): for each 2- and 3-character piece, the records containing
+// it. With { indexed: true } a search first narrows to the records that contain the rarest pieces
+// of what was typed, then applies the same WHERE clause, so the answer is the same but only
+// those records are read. A database without the index (the browser's copy) is searched as before.
+
+/** Upper-case a-z only, as SQLite's upper() and LIKE do. */
+const asciiUpper = (s) => s.replace(/[a-z]/g, (c) => c.toUpperCase());
+
+/** The 3-character pieces of a run of literal text (or the piece itself when it's 2 long). */
+const gramsOf = (run) => {
+  if (run.length < 2) return [];
+  if (run.length === 2) return [run];
+  return Array.from({ length: run.length - 2 }, (_, i) => run.slice(i, i + 3));
+};
+
+/** Literal text in a GLOB pattern (between * ? and [0-9]), with [[] and []] read back as [ and ]. */
+const globRuns = (glob) =>
+  glob
+    .split(/\*|\?|\[0-9\]/)
+    .map((r) => r.replace(/\[\[\]/g, "[").replace(/\[\]\]/g, "]"));
+
+/**
+ * " AND RECORD_ID IN (…)" narrowing to records that contain, for some OR group, its two rarest
+ * pieces; null when a group has no piece to go by (then every record has to be checked).
+ */
+function candidatesFor(groupGrams) {
+  if (!groupGrams.length || groupGrams.some((g) => !g.length)) return null;
+  const params = [];
+  const pick = (grams, k) => {
+    params.push(...grams);
+    return `(SELECT g.column1 FROM (VALUES ${grams.map(() => "(?)").join(", ")}) AS g
+              LEFT JOIN dodaac_gram_counts c ON c.gram = g.column1
+             ORDER BY coalesce(c.n, 0), g.column1 LIMIT 1 OFFSET ${k})`;
+  };
+  const sets = groupGrams.map((all) => {
+    const grams = [...new Set(all)];
+    const parts = grams.slice(0, 2).map((_, k) => `SELECT RECORD_ID FROM dodaac_grams WHERE gram = ${pick(grams, k)}`);
+    return parts.join(" INTERSECT ");
+  });
+  const sql = sets.length === 1 ? sets[0] : sets.map((x) => `SELECT RECORD_ID FROM (${x})`).join(" UNION ");
+  return { sql: ` AND RECORD_ID IN (${sql})`, params };
+}
+
+/** Pieces for a plain search (one group: the whole text). */
+const plainCandidates = (t) => candidatesFor([gramsOf(asciiUpper(t))]);
+
+/** Pieces for a wildcard search: per OR group, those of its positive terms. */
+const wildcardCandidates = (m) =>
+  candidatesFor(globGroups(m).map(({ pos }) => pos.flatMap((t) => globRuns(t.glob).flatMap(gramsOf))));
+
+/**
+ * Run `build(narrow)` (a query, narrowed with the index or not). With { indexed: true } the
+ * narrowed query is tried first; a database without the index gets the plain one.
+ */
+function* withIndex(opts, narrow, build) {
+  if (opts?.indexed && narrow) {
+    try {
+      return yield build(narrow);
+    } catch (e) {
+      if (!/no such table/i.test(String(e?.message))) throw e;
+    }
+  }
+  return yield build(null);
+}
+
 /**
  * Search by code prefix, organization name, city or ZIP prefix (or with wildcards: see
  * utils/wildcard.js). Returns one
@@ -293,7 +361,7 @@ function wildcardWhere(m) {
  * SQLite GLOB finds the candidates; each row is then checked against the whole query (for
  * "whole word" phrases). Codes whose own code matches come first, then the most-used.
  */
-function* searchWildcardGen(m, limit, offset = 0) {
+function* searchWildcardGen(m, limit, offset = 0, opts = {}) {
   const where = wildcardWhere(m);
   // a result is a "code match" when a term without a field, or dodaac:, fits its code
   const codeGlobs = globGroups(m)
@@ -301,14 +369,16 @@ function* searchWildcardGen(m, limit, offset = 0) {
     .filter((t) => !t.scope || t.scope === "dodaac")
     .map((t) => t.glob);
   const codeMatch = codeGlobs.length ? `max(${codeGlobs.map(() => "upper(DODAAC_ID) GLOB ?").join(" OR ")})` : "0";
-  const top = yield q(
-    `SELECT upper(DODAAC_ID) AS code, count(*) AS n, ${codeMatch} AS codeMatch
-       FROM dodaacs
-      WHERE ${VALID} AND ${where.sql}
-      GROUP BY upper(DODAAC_ID)
-      ORDER BY codeMatch DESC, CASE WHEN codeMatch THEN upper(DODAAC_ID) END, n DESC
-      LIMIT ? OFFSET ?`,
-    [...codeGlobs, ...where.params, limit, offset]
+  const top = yield* withIndex(opts, wildcardCandidates(m), (c) =>
+    q(
+      `SELECT upper(DODAAC_ID) AS code, count(*) AS n, ${codeMatch} AS codeMatch
+         FROM dodaacs
+        WHERE ${VALID} AND ${where.sql}${c ? c.sql : ""}
+        GROUP BY upper(DODAAC_ID)
+        ORDER BY codeMatch DESC, CASE WHEN codeMatch THEN upper(DODAAC_ID) END, n DESC
+        LIMIT ? OFFSET ?`,
+      [...codeGlobs, ...where.params, ...(c ? c.params : []), limit, offset]
+    )
   );
   const codes = top.map((t) => t.code);
   const w = wildcardWhere(m);
@@ -329,17 +399,33 @@ function* searchWildcardGen(m, limit, offset = 0) {
  * How many DoDAACs a search matches (for paging). For "whole word" phrases this counts the
  * SQL candidates, which can be a few more than the rows shown.
  */
-function* countGen(text) {
+function* countGen(text, opts = {}) {
   const t = clean(text);
   if (t.length < 2) return 0;
   const m = compileQuery(t, DODAAC_SCOPES);
+  const COUNT = `SELECT count(DISTINCT upper(DODAAC_ID)) AS n FROM dodaacs WHERE ${VALID}`;
   if (m && !m.plain) {
     const w = wildcardWhere(m);
-    return Number((yield q(`SELECT count(DISTINCT upper(DODAAC_ID)) AS n FROM dodaacs WHERE ${VALID} AND ${w.sql}`, w.params))[0].n);
+    const rows = yield* withIndex(opts, wildcardCandidates(m), (c) => q(`${COUNT} AND ${w.sql}${c ? c.sql : ""}`, [...w.params, ...(c ? c.params : [])]));
+    return Number(rows[0].n);
   }
   const params = { ":prefix": `${escapeLike(t)}%`, ":like": `%${escapeLike(t)}%` };
-  return Number((yield q(`SELECT count(DISTINCT upper(DODAAC_ID)) AS n FROM dodaacs WHERE ${VALID} AND ${plainMatch}`, params))[0].n);
+  const rows = yield* withIndex(opts, plainCandidates(t), (c) => (c ? q(`${COUNT} AND ${plainMatch}${named(c).sql}`, { ...params, ...named(c).params }) : q(`${COUNT} AND ${plainMatch}`, params)));
+  return Number(rows[0].n);
 }
+
+/** A narrowing clause with named parameters (:g0, :g1 …), to go with a query's own named ones. */
+const named = (c) => {
+  let i = 0;
+  const params = {};
+  const sql = c.sql.replace(/\?/g, () => {
+    const k = `:g${i}`;
+    params[k] = c.params[i];
+    i += 1;
+    return k;
+  });
+  return { sql, params };
+};
 
 const plainMatch = `(DODAAC_ID LIKE :prefix ESCAPE '\\'
              OR ORGN_NAME LIKE :like ESCAPE '\\'
@@ -347,26 +433,29 @@ const plainMatch = `(DODAAC_ID LIKE :prefix ESCAPE '\\'
              OR ORGN_ZIP LIKE :prefix ESCAPE '\\')`;
 
 /** `limit` matches starting at `offset` (for paging; see countDodaacs). */
-function* searchGen(text, limit = 25, offset = 0) {
+function* searchGen(text, limit = 25, offset = 0, opts = {}) {
   const t = clean(text);
   if (t.length < 2) return [];
   const m = compileQuery(t, DODAAC_SCOPES);
-  if (m && !m.plain) return yield* searchWildcardGen(m, limit, offset);
+  if (m && !m.plain) return yield* searchWildcardGen(m, limit, offset, opts);
   const params = { ":prefix": `${escapeLike(t)}%`, ":like": `%${escapeLike(t)}%` };
   const MATCH = plainMatch;
   // Rank the codes in SQLite and bring back only the ones shown: a short query like "FB"
   // matches thousands of rows ("AFB" is in many names), and copying them all into
   // JavaScript made every keystroke slow. Code matches first (in code order), then the
   // most-used DoDAACs.
-  const top = yield q(
-    `SELECT upper(DODAAC_ID) AS code, count(*) AS n, max(DODAAC_ID LIKE :prefix ESCAPE '\\') AS codeMatch
-       FROM dodaacs
-      WHERE ${VALID} AND ${MATCH}
-      GROUP BY upper(DODAAC_ID)
-      ORDER BY codeMatch DESC, CASE WHEN codeMatch THEN upper(DODAAC_ID) END, n DESC
-      LIMIT :limit OFFSET :offset`,
-    { ...params, ":limit": limit, ":offset": offset }
-  );
+  const top = yield* withIndex(opts, plainCandidates(t), (c) => {
+    const n = c ? named(c) : { sql: "", params: {} };
+    return q(
+      `SELECT upper(DODAAC_ID) AS code, count(*) AS n, max(DODAAC_ID LIKE :prefix ESCAPE '\\') AS codeMatch
+         FROM dodaacs
+        WHERE ${VALID} AND ${MATCH}${n.sql}
+        GROUP BY upper(DODAAC_ID)
+        ORDER BY codeMatch DESC, CASE WHEN codeMatch THEN upper(DODAAC_ID) END, n DESC
+        LIMIT :limit OFFSET :offset`,
+      { ...params, ...n.params, ":limit": limit, ":offset": offset }
+    );
+  });
   // the best-matching address of each code (its matching rows), plus how many addresses it has
   const codes = top.map((t) => t.code);
   const matching = yield* rowsForCodes(codes, ` AND ${MATCH}`, params);
@@ -378,10 +467,12 @@ function* searchGen(text, limit = 25, offset = 0) {
 }
 
 /** The most-used DoDAACs (most records), for an empty search box: same shape as searchDodaacs. */
-function* popularGen(limit = 10) {
-  const top = yield q(
-    `SELECT upper(DODAAC_ID) AS code, count(*) AS n FROM dodaacs WHERE ${VALID} GROUP BY upper(DODAAC_ID) ORDER BY n DESC LIMIT ?`,
-    [limit]
+function* popularGen(limit = 10, opts = {}) {
+  // the index's per-code counts when there are any (a few rows), else counted from every record
+  const top = yield* withIndex(opts, true, (c) =>
+    c
+      ? q("SELECT code, n FROM dodaac_code_counts ORDER BY n DESC, code LIMIT ?", [limit])
+      : q(`SELECT upper(DODAAC_ID) AS code, count(*) AS n FROM dodaacs WHERE ${VALID} GROUP BY upper(DODAAC_ID) ORDER BY n DESC, code LIMIT ?`, [limit])
   );
   const { addresses } = yield* lookupManyGen(top.map((t) => t.code));
   return top
@@ -418,9 +509,9 @@ function* nearbyGen(points, here, { limit = 12, maxMiles = 75, zips = 30 } = {})
   const miles = new Map(near.map((z) => [z.zip, z.miles]));
   const rows = yield q(
     `SELECT upper(DODAAC_ID) AS code, substr(ORGN_ZIP, 1, 5) AS zip, count(*) AS n FROM dodaacs
-      WHERE ${VALID} AND substr(ORGN_ZIP, 1, 5) IN (${near.map(() => "?").join(", ")})
+      WHERE ${VALID} AND (${near.map(() => "ORGN_ZIP LIKE ?").join(" OR ")})
       GROUP BY code, zip`,
-    near.map((z) => z.zip)
+    near.map((z) => `${z.zip}%`)
   );
   // each code once, at its nearest ZIP; then the most-used first among equally near codes
   const best = new Map();
@@ -480,10 +571,10 @@ export function formatAddress(a) {
 // ---------- the queries ----------
 
 /** One page of a search with the total: { total, rows, page, pages, size, from, to } (utils/paging.js). */
-function* pageGen(text, page = 1) {
-  const total = yield* countGen(text);
+function* pageGen(text, page = 1, opts = {}) {
+  const total = yield* countGen(text, opts);
   const info = pageOf(total, page);
-  const rows = total ? yield* searchGen(text, info.size, info.offset) : [];
+  const rows = total ? yield* searchGen(text, info.size, info.offset, opts) : [];
   return { ...info, rows };
 }
 
@@ -522,21 +613,22 @@ const text = (v, max = 120) => {
  * Check a named query's arguments (plain strings, as from a URL) and return its generator.
  * Used by the Worker for every request, and by the app on its local copy. Throws RangeError
  * on anything unexpected, so a request can't ask for more than a page or an unknown query.
- * `points` (ZIP → [lat, lon]) is only needed for "nearby".
+ * `points` (ZIP → [lat, lon]) is only needed for "nearby". `opts.indexed`: use the search index
+ * when the database has one (the service's copy).
  */
-export function queryFor(op, a = {}, points = null) {
+export function queryFor(op, a = {}, points = null, opts = {}) {
   switch (op) {
     case "lookup":
       if (!isDodaac(a.code)) throw new RangeError("not a DoDAAC");
       return lookupGen(a.code);
     case "search":
-      return searchGen(text(a.q), int(a.limit, 1, 200, 25), int(a.offset, 0, 1000000, 0));
+      return searchGen(text(a.q), int(a.limit, 1, 200, 25), int(a.offset, 0, 1000000, 0), opts);
     case "count":
-      return countGen(text(a.q));
+      return countGen(text(a.q), opts);
     case "page":
-      return pageGen(text(a.q), int(a.page, 1, 100000, 1));
+      return pageGen(text(a.q), int(a.page, 1, 100000, 1), opts);
     case "popular":
-      return popularGen(int(a.limit, 1, 50, 10));
+      return popularGen(int(a.limit, 1, 50, 10), opts);
     case "inZip":
       if (!/^\d{3,10}$/.test(String(a.zip || "").replace(/\D/g, ""))) throw new RangeError("not a ZIP code");
       return inZipGen(String(a.zip), int(a.limit, 1, 200, 25));

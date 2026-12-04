@@ -19,12 +19,14 @@ NAME="hazref-dodaac-$(date +%Y%m%d%H%M)"
 command -v turso >/dev/null || { echo "Install the Turso CLI first: brew install tursodatabase/tap/turso" >&2; exit 1; }
 sqlite3 "$FILE" "PRAGMA integrity_check;" | grep -qx ok || { echo "$FILE failed SQLite's integrity check" >&2; exit 1; }
 
-# Turso imports only a database in WAL mode (otherwise it creates an empty one), so import a
-# WAL-mode copy and leave the app's file exactly as it is.
+# Turso imports only a database in WAL mode (otherwise it creates an empty one). Import a copy, in
+# WAL mode and with the search index added, and leave the app's file exactly as it is.
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 cp "$FILE" "$TMP/dodaacs.db"
-sqlite3 "$TMP/dodaacs.db" "PRAGMA journal_mode=WAL; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null
+echo "Building the search index (scripts/dodaac/search_index.sql) …"
+sqlite3 "$TMP/dodaacs.db" < scripts/dodaac/search_index.sql
+sqlite3 "$TMP/dodaacs.db" "VACUUM; PRAGMA journal_mode=WAL; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null
 ROWS=$(sqlite3 "$FILE" "SELECT count(*) FROM dodaacs;")
 
 echo "Creating $NAME from $FILE ($ROWS rows) …"
