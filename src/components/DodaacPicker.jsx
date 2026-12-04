@@ -1,10 +1,10 @@
 import React, { useDeferredValue, useEffect, useId, useRef, useState } from "react";
-import { loadDodaacDb } from "../utils/dodaac";
+import { loadDodaacDb, NAME_SEARCH_FROM } from "../utils/dodaac";
 import { remoteDodaacs } from "../utils/dodaacSource";
 import { useDodaacQuery } from "./useDodaacQuery";
 import { pageOf } from "../utils/paging";
 import ResultsPager from "./ResultsPager";
-import { searchTitle } from "../utils/wildcard";
+import { hasOperators, searchTitle } from "../utils/wildcard";
 import { DODAAC_SCOPES } from "../utils/searchScopes";
 import "../Styles/compatibility.css";
 
@@ -179,6 +179,9 @@ const DodaacPicker = ({ onPick, label = "Look up a DoDAAC", placeholder = "Searc
           {error && <li className="empty">{error.message || "Couldn't load the DoDAAC database."}</li>}
           {!error && loading && <li className="empty">{remoteDodaacs ? "Searching DoDAACs…" : "Loading DoDAAC database…"}</li>}
           {ready && q.trim().length === 1 && <li className="empty">Keep typing…</li>}
+          {ready && searching && typed.length < NAME_SEARCH_FROM && !hasOperators(typed, DODAAC_SCOPES) && (
+            <li className="empty">DoDAACs and ZIP codes starting with “{typed}”. Type one more letter to search unit and base names too.</li>
+          )}
           {ready && searching && !found.loading && results.length === 0 && typed === q.trim() && <li className="empty">No matching DoDAACs. Try the code, unit, base, city or ZIP.</li>}
           {ready && !searching && !q.trim() && !flat.length && <li className="empty">Type a DoDAAC, unit, base, city or ZIP.</li>}
           {groups.map(

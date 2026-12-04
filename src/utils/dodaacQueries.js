@@ -409,8 +409,9 @@ function* countGen(text, opts = {}) {
     const rows = yield* withIndex(opts, wildcardCandidates(m), (c) => q(`${COUNT} AND ${w.sql}${c ? c.sql : ""}`, [...w.params, ...(c ? c.params : [])]));
     return Number(rows[0].n);
   }
-  const params = { ":prefix": `${escapeLike(t)}%`, ":like": `%${escapeLike(t)}%` };
-  const rows = yield* withIndex(opts, plainCandidates(t), (c) => (c ? q(`${COUNT} AND ${plainMatch}${named(c).sql}`, { ...params, ...named(c).params }) : q(`${COUNT} AND ${plainMatch}`, params)));
+  const { match, params } = plainFor(t);
+  const narrow = t.length < NAME_SEARCH_FROM ? null : plainCandidates(t);
+  const rows = yield* withIndex(opts, narrow, (c) => (c ? q(`${COUNT} AND ${match}${named(c).sql}`, { ...params, ...named(c).params }) : q(`${COUNT} AND ${match}`, params)));
   return Number(rows[0].n);
 }
 
@@ -432,19 +433,32 @@ const plainMatch = `(DODAAC_ID LIKE :prefix ESCAPE '\\'
              OR ORGN_CITY LIKE :like ESCAPE '\\'
              OR ORGN_ZIP LIKE :prefix ESCAPE '\\')`;
 
+/**
+ * Unit, base and city names are searched from the third character. Two characters ("FB") are in
+ * thousands of names (every "AFB"), so they would read most of the table; they match the start
+ * of a DoDAAC or ZIP code instead, which the code and ZIP indexes answer directly.
+ */
+export const NAME_SEARCH_FROM = 3;
+const codeOrZipMatch = `(DODAAC_ID LIKE :prefix ESCAPE '\\' OR ORGN_ZIP LIKE :prefix ESCAPE '\\')`;
+
+/** The WHERE condition and parameters for a plain (no wildcards) search. */
+const plainFor = (t) =>
+  t.length < NAME_SEARCH_FROM
+    ? { match: codeOrZipMatch, params: { ":prefix": `${escapeLike(t)}%` } }
+    : { match: plainMatch, params: { ":prefix": `${escapeLike(t)}%`, ":like": `%${escapeLike(t)}%` } };
+
 /** `limit` matches starting at `offset` (for paging; see countDodaacs). */
 function* searchGen(text, limit = 25, offset = 0, opts = {}) {
   const t = clean(text);
   if (t.length < 2) return [];
   const m = compileQuery(t, DODAAC_SCOPES);
   if (m && !m.plain) return yield* searchWildcardGen(m, limit, offset, opts);
-  const params = { ":prefix": `${escapeLike(t)}%`, ":like": `%${escapeLike(t)}%` };
-  const MATCH = plainMatch;
+  const { match: MATCH, params } = plainFor(t);
   // Rank the codes in SQLite and bring back only the ones shown: a short query like "FB"
   // matches thousands of rows ("AFB" is in many names), and copying them all into
   // JavaScript made every keystroke slow. Code matches first (in code order), then the
   // most-used DoDAACs.
-  const top = yield* withIndex(opts, plainCandidates(t), (c) => {
+  const top = yield* withIndex(opts, t.length < NAME_SEARCH_FROM ? null : plainCandidates(t), (c) => {
     const n = c ? named(c) : { sql: "", params: {} };
     return q(
       `SELECT upper(DODAAC_ID) AS code, count(*) AS n, max(DODAAC_ID LIKE :prefix ESCAPE '\\') AS codeMatch

@@ -132,3 +132,13 @@ test("the search index (the service's copy) gives the same answers, reading only
   plain.close();
   indexed.close();
 });
+
+test("two letters search DoDAAC and ZIP codes only; names from the third letter", () => {
+  const two = runSync(db, queryFor("page", { q: "fb" }, points));
+  expect(two.total).toBeGreaterThan(0);
+  two.rows.forEach((a) => expect(a.dodaac.startsWith("FB") || a.zip.toUpperCase().startsWith("FB")).toBe(true));
+  // "AFB" is in many unit and base names, but only from three letters on
+  const three = runSync(db, queryFor("page", { q: "afb" }, points));
+  expect(three.rows.some((a) => !a.dodaac.startsWith("AFB"))).toBe(true);
+  expect(runSync(db, queryFor("page", { q: "99" }, points)).rows.every((a) => a.dodaac.startsWith("99") || a.zip.startsWith("99"))).toBe(true);
+});
