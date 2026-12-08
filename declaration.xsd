@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  HazRef shipper's declaration file, version 1 (src/utils/declarationXml.js writes and reads it).
+
+  <ShippersDeclaration regulation="afman|cfr|iata" version="1" saved="…">
+    <Shipment>  one element per form field (shipper, consignee, mode, departure, destination, …)
+    <Items>     one <Item> per hazardous material, with its UN number, proper shipping name,
+                class and packing group as attributes, the printed <Description>, and the fields
+                entered for it (packages, packageType, quantity, unit, packing, details, …)
+
+  A field's value is text unless it says otherwise:
+    type="boolean"  true or false        type="number"  a number
+    type="object"   nested fields         type="null"    no value
+    auto="true"     filled in automatically by HazRef (e.g. emergency information)
+  Field names are those of HazRef's form, so they can grow between versions; readers keep the
+  ones they know. <Description> is what's printed on the form, for people and other systems;
+  HazRef rebuilds it from the current hazmat table when the file is opened.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:d="urn:hazref:shippers-declaration"
+           targetNamespace="urn:hazref:shippers-declaration"
+           elementFormDefault="qualified">
+
+  <xs:element name="ShippersDeclaration">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Shipment" type="d:Fields"/>
+        <xs:element name="Items">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Item" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="Description" type="xs:string" minOccurs="0"/>
+                    <xs:any namespace="##targetNamespace" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+                  </xs:sequence>
+                  <xs:attribute name="un" type="xs:string"/>
+                  <xs:attribute name="name" type="xs:string"/>
+                  <xs:attribute name="class" type="xs:string"/>
+                  <xs:attribute name="pg" type="xs:string"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="version" type="xs:positiveInteger" use="required"/>
+      <xs:attribute name="regulation" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="afman"/>
+            <xs:enumeration value="cfr"/>
+            <xs:enumeration value="iata"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="saved" type="xs:dateTime"/>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- a list of named fields; each may carry type / auto and nest further fields -->
+  <xs:complexType name="Fields">
+    <xs:sequence>
+      <xs:any namespace="##targetNamespace" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:attribute name="type">
+    <xs:simpleType>
+      <xs:restriction base="xs:string">
+        <xs:enumeration value="boolean"/>
+        <xs:enumeration value="number"/>
+        <xs:enumeration value="object"/>
+        <xs:enumeration value="null"/>
+      </xs:restriction>
+    </xs:simpleType>
+  </xs:attribute>
+  <xs:attribute name="auto" type="xs:boolean"/>
+</xs:schema>
