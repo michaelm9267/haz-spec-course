@@ -20,6 +20,136 @@
   justify-content: space-between;
 }
 
+/* ---- file toolbar (Open / Save / XML · Clear) ---- */
+.decl-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.decl-toolbar-group {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+}
+
+.decl-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.decl-toolbar-group .decl-tool + .decl-tool {
+  border-left: 1px solid var(--border);
+}
+
+.decl-tool:hover {
+  background: var(--surface-alt);
+}
+
+.decl-tool:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+  position: relative;
+}
+
+.decl-tool:active {
+  background: var(--border);
+}
+
+.decl-tool-icon {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+/* the XML button is for other systems: quieter */
+.decl-tool-minor {
+  color: var(--text-muted);
+  font-weight: 500;
+  padding-left: 11px;
+  padding-right: 12px;
+}
+
+/* Clear form: set apart, and red only when about to be used */
+.decl-tool-danger {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.decl-tool-danger:hover {
+  color: var(--danger-text);
+  background: var(--danger-bg);
+  border-color: var(--danger-text);
+}
+
+@media (max-width: 600px) {
+  .decl-toolbar {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .decl-toolbar-group {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .decl-toolbar-group .decl-tool {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 5px;
+    padding: 10px 6px;
+    font-size: 0.88rem;
+  }
+
+  /* just the bin icon on a phone (its name stays for screen readers) */
+  .decl-tool-danger {
+    padding: 9px 10px;
+    border-color: var(--border);
+  }
+
+  .decl-tool-danger .decl-tool-label {
+    display: none;
+  }
+}
+
+.decl-file-result {
+  position: relative;
+  padding-right: 32px;
+}
+
+.decl-file-result ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+.decl-file-error {
+  border-color: var(--danger, #b42318);
+}
+
+.decl-file-close {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
 .declaration .cls {
   display: inline-block;
   padding: 1px 6px;
@@ -376,23 +506,27 @@
 
 /* Red hazard stripes down both edges, as printed on the form. */
 
-.f7507-borders .f7507-page::before,
-.f7507-borders .f7507-page::after {
-  content: "";
+.f7507-stripe {
+  display: none;
   position: absolute;
+  overflow: hidden;
   top: 0.45in;
   bottom: 0.55in;
   width: var(--f7507-stripe);
-  background: repeating-linear-gradient(55deg, #e4141b 0 8px, #fff 8px 12px);
+  height: calc(100% - 0.45in - 0.55in); /* an svg needs a height: the page less the top and bottom gaps */
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
 
-.f7507-borders .f7507-page::before {
+.f7507-borders .f7507-stripe {
+  display: block;
+}
+
+.f7507-stripe-left {
   left: 0.3in;
 }
 
-.f7507-borders .f7507-page::after {
+.f7507-stripe-right {
   right: 0.3in;
 }
 
@@ -1190,4 +1324,11 @@
 .home-bar {
   margin: -4px 0 12px;
   font-size: 0.9rem;
+}
+
+/* the narrowest phones: words only in the file buttons */
+@media (max-width: 370px) {
+  .decl-toolbar-group .decl-tool-icon {
+    display: none;
+  }
 }

@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useRegulation } from "../regulations/RegulationContext";
+import { loadRegulation, useRegulation } from "../regulations/RegulationContext";
+import { declarationBaseName, declarationFileName, declarationFromXml, declarationToHtml, declarationToXml, DeclarationFileError, REGULATION_NAMES } from "../utils/declarationXml";
 import ItemPicker from "./ItemPicker";
 import DodaacPicker from "./DodaacPicker";
 import HomeStation from "./HomeStation";
@@ -39,6 +40,67 @@ import ArticleDetails from "./ArticleDetails";
 import "../Styles/declaration.css";
 
 const OLD_AFMAN_CERTIFICATION = /^I hereby certify that the contents of this consignment .*transport by military aircraft according to AFMAN 24-604/;
+
+/**
+ * Print with `title` as the page title (the PDF's suggested file name), restoring it afterwards.
+ * Set before printing starts, since not every browser fires beforeprint for window.print().
+ */
+const withPrintTitle = (title, print) => {
+  const was = document.title;
+  document.title = title;
+  let done = false;
+  const restore = () => {
+    if (done) return;
+    done = true;
+    document.title = was;
+    window.removeEventListener("afterprint", restore);
+  };
+  window.addEventListener("afterprint", restore);
+  print();
+  setTimeout(restore, 60000); // in case afterprint never comes
+};
+
+/** A small line icon for the toolbar (24 × 24 path). */
+const Icon = ({ d }) => (
+  <svg className="decl-tool-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+    <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** Start a download of `text` as a file. */
+const download = (text, name, type) => {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+/** The page's style rules as text, for a saved copy of the form that looks the same offline. */
+const pageCss = () =>
+  Array.from(document.styleSheets)
+    .map((sheet) => {
+      try {
+        return Array.from(sheet.cssRules, (r) => r.cssText).join("\n");
+      } catch {
+        return ""; // a stylesheet from another site can't be read (and isn't the form's)
+      }
+    })
+    .join("\n");
+
+/** A file's text (FileReader where File.text isn't available). */
+const readText = (file) =>
+  file.text
+    ? file.text()
+    : new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+        r.readAsText(file);
+      });
 
 const STORAGE_KEY = (reg) => `hazref.declaration.${reg}`;
 
@@ -272,7 +334,7 @@ const EmergencyNumberSelect = ({ phone, auto, onChange, label = "Choose a 24-hou
 const HOME_SKIPPED = "hazref.homeShipper.skipped";
 
 const ShippersDeclaration = () => {
-  const { key, config, data } = useRegulation();
+  const { key, config, data, switchTo } = useRegulation();
   const [chapter3] = useChapter3();
   // Each regulation keeps its own draft; the draft is stored with the regulation it belongs to.
   const [draft, setDraft] = useState(() => ({ reg: key, decl: loadDraft(key) }));
@@ -294,6 +356,22 @@ const ShippersDeclaration = () => {
     }
   };
   const docRef = useRef(null);
+  // Save as file / Open file (XML): what happened when a file was opened
+  const fileInput = useRef(null);
+  const [fileResult, setFileResult] = useState(null);
+  // Save as file generates the declaration first when it isn't shown (or the form changed since)
+  const [pendingSave, setPendingSave] = useState(false);
+  const [generatedFrom, setGeneratedFrom] = useState(null);
+  const savePageRef = useRef(null);
+  useEffect(() => {
+    if (!pendingSave) return undefined;
+    // let the form lay itself out (page breaks) before it's copied
+    const t = setTimeout(() => {
+      setPendingSave(false);
+      savePageRef.current?.();
+    }, 400);
+    return () => clearTimeout(t);
+  }, [pendingSave, generation]);
   // Home station (default shipper): asked for on the first visit, until set or put off for this visit.
   const [home, setHome] = useState(loadHomeShipper);
   const [askHome, setAskHome] = useState(() => {
@@ -306,6 +384,28 @@ const ShippersDeclaration = () => {
   });
   // lay the form out at letter width for any print (a phone's Share → Print, Ctrl/Cmd+P)
   useEffect(() => watchPrinting(), []);
+  // "Save as PDF" names the file after the page title: make it <TCN>_DAF7507 while printing
+  const printTitleRef = useRef("");
+  useEffect(() => {
+    let saved = null;
+    const before = () => {
+      if (saved !== null || !printTitleRef.current) return;
+      saved = document.title;
+      document.title = printTitleRef.current;
+    };
+    const after = () => {
+      if (saved === null) return;
+      document.title = saved;
+      saved = null;
+    };
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+      after();
+    };
+  }, []);
   const [erg, setErg] = useState(null);
   const [ergDone, setErgDone] = useState(false);
   useEffect(() => {
@@ -324,6 +424,8 @@ const ShippersDeclaration = () => {
     setGenerated(null);
   }
   const decl = draft.reg === key ? draft.decl : blankDeclaration(key);
+  // what Ctrl/Cmd+P → Save as PDF is named: the generated declaration's TCN
+  printTitleRef.current = generated ? declarationBaseName(generated, key) : "";
   const setDecl = (d) => setDraft({ reg: key, decl: d });
   useEffect(() => saveDraft(draft.reg, draft.decl), [draft]);
 
@@ -367,8 +469,9 @@ const ShippersDeclaration = () => {
 
   const generate = () => {
     setGenerated({ ...JSON.parse(JSON.stringify(resolved)), emergencyInfo });
+    setGeneratedFrom(JSON.stringify(decl));
     setGeneration((g) => g + 1);
-    setTimeout(() => docRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+    setTimeout(() => docRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 0);
   };
 
   // Arriving from the Packaging guide (?from=packaging): the draft already holds its
@@ -424,6 +527,51 @@ const ShippersDeclaration = () => {
   };
   const homeMatches =
     home && decl.shipper === home.shipper && (decl.shipperPhone || "") === home.shipperPhone && (decl.shipperDsn || "") === home.shipperDsn;
+  // the declaration as a page that looks like the printed form, with its data inside (to open again)
+  const savePage = () => {
+    const shown = docRef.current?.querySelector(".decl-doc");
+    if (!shown) return;
+    const copy = shown.cloneNode(true);
+    ["contenteditable", "spellcheck", "aria-label"].forEach((a) => copy.removeAttribute(a));
+    copy.querySelectorAll(".f7507-fit").forEach((el) => el.removeAttribute("style")); // full size, not fitted to this screen
+    const formHtml = redBorders ? `<div class="f7507-borders">${copy.outerHTML}</div>` : copy.outerHTML;
+    // the page's title is also the name a browser suggests when it's saved as a PDF
+    const title = declarationBaseName(decl, key);
+    download(declarationToHtml({ xml: declarationToXml(decl, key, data.items), formHtml, css: pageCss(), title }), declarationFileName(decl, key, "html"), "text/html");
+  };
+  savePageRef.current = savePage;
+  const saveFile = () => {
+    if (generated && generatedFrom === JSON.stringify(decl)) savePage();
+    else {
+      generate();
+      setPendingSave(true);
+    }
+  };
+  const saveXml = () => download(declarationToXml(decl, key, data.items), declarationFileName(decl, key), "application/xml");
+  const openFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // the same file can be opened again
+    if (!file) return;
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new DeclarationFileError("That file is too large to be a declaration.");
+      const opened = await declarationFromXml(await readText(file), (reg) => loadRegulation(reg).then((d) => d.items));
+      // the draft the file replaces: this one, or the other regulation's
+      const old = opened.regKey === key ? decl : loadDraft(opened.regKey);
+      const hasWork = old.lines.length > 0 || String(old.consignee || "").trim() || String(old.reference || "").trim();
+      if (hasWork && !window.confirm(`Open “${file.name}”? It replaces your current ${REGULATION_NAMES[opened.regKey]} draft.`)) return;
+      if (opened.regKey === key) {
+        setDecl(opened.decl);
+      } else {
+        // the file belongs to another regulation: make it that regulation's draft and switch to it
+        saveDraft(opened.regKey, opened.decl);
+        switchTo(opened.regKey);
+      }
+      setGenerated(null);
+      setFileResult({ name: file.name, regKey: opened.regKey, switched: opened.regKey !== key, notes: opened.notes });
+    } catch (err) {
+      setFileResult({ name: file.name, error: err instanceof DeclarationFileError ? err.message : "Couldn't read that file." });
+    }
+  };
   const reset = () => {
     if (window.confirm("Clear the whole form?")) {
       setDecl(blankDeclaration(key));
@@ -445,10 +593,58 @@ const ShippersDeclaration = () => {
             Switch regulation in the header. Your draft is kept in this browser.
           </p>
         </div>
-        <button className="decl-secondary" onClick={reset}>
-          Clear form
-        </button>
+        <div className="decl-toolbar" role="toolbar" aria-label="Declaration file">
+          <div className="decl-toolbar-group">
+            <button type="button" className="decl-tool" onClick={() => fileInput.current?.click()} title="Open a declaration saved from this page (the saved page or XML data)">
+              <Icon d="M4 20h16M12 4v11M7 9l5-5 5 5" />
+              Open file
+            </button>
+            <button
+              type="button"
+              className="decl-tool"
+              onClick={saveFile}
+              title="Download the declaration as a page that looks like the form: open it in any browser to view or print it, or open it here again to edit it"
+            >
+              <Icon d="M4 20h16M12 4v11M7 10l5 5 5-5" />
+              Save as file
+            </button>
+            <button type="button" className="decl-tool decl-tool-minor" onClick={saveXml} aria-label="Save XML data" title="Save XML data: only the declaration's data, for other systems">
+              <Icon d="M8 7l-5 5 5 5M16 7l5 5-5 5" />
+              XML
+            </button>
+          </div>
+          <input ref={fileInput} type="file" accept=".html,.htm,.xml,text/html,application/xml,text/xml" hidden onChange={openFile} />
+          <button type="button" className="decl-tool decl-tool-danger" onClick={reset} aria-label="Clear form" title="Clear form: start a blank one">
+            <Icon d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+            <span className="decl-tool-label">Clear form</span>
+          </button>
+        </div>
       </div>
+
+      {fileResult && (
+        <div className={`note decl-file-result no-print${fileResult.error ? " decl-file-error" : ""}`} role="status">
+          <button type="button" className="decl-link decl-file-close" onClick={() => setFileResult(null)} aria-label="Dismiss">
+            ×
+          </button>
+          {fileResult.error ? (
+            <>
+              Couldn't open “{fileResult.name}”: {fileResult.error}
+            </>
+          ) : (
+            <>
+              Opened “{fileResult.name}” ({REGULATION_NAMES[fileResult.regKey]}
+              {fileResult.switched ? "; switched to that regulation" : ""}). Check the form, then Generate.
+              {fileResult.notes.length > 0 && (
+                <ul>
+                  {fileResult.notes.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {imported !== null && (
         <p className="note decl-imported no-print" role="status">
@@ -797,7 +993,7 @@ const ShippersDeclaration = () => {
             <label className="decl-toggle">
               <input type="checkbox" checked={redBorders} onChange={(e) => toggleRedBorders(e.target.checked)} /> Red borders
             </label>
-            <button className="decl-primary" onClick={printLetter}>
+            <button className="decl-primary" onClick={() => withPrintTitle(declarationBaseName(generated, key), printLetter)}>
               Print / save as PDF
             </button>
           </div>

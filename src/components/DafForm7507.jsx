@@ -45,8 +45,31 @@ const Choice = ({ children, deleted }) => (
 
 const L = ({ children }) => <span className="f7507-label">{children}</span>;
 
+// The red hazard stripe down each edge of the form (shown when "Red borders" is on): diagonal
+// red bars, each drawn as its own vector shape. Not a CSS gradient (browsers draw its diagonal
+// edges stair-stepped), a background image or an SVG pattern (both print as a coarse bitmap).
+// In CSS pixels (96 per inch): the stripe is 0.14 in wide, a bar repeats every 0.22 in down it,
+// two thirds red, and falls 0.2 in across the stripe. Enough bars for a whole page; the rest is clipped.
+const STRIPE_W = 13.44;
+const STRIPE_PERIOD = 21.12;
+const STRIPE_FALL = 19.2;
+const STRIPE_RED = (STRIPE_PERIOD * 2) / 3;
+const n2 = (v) => Math.round(v * 100) / 100;
+const STRIPE_PATH = Array.from({ length: 50 }, (_, i) => {
+  const y = n2(-STRIPE_PERIOD * 2 + i * STRIPE_PERIOD);
+  return `M0 ${y}L${STRIPE_W} ${n2(y + STRIPE_FALL)}V${n2(y + STRIPE_FALL + STRIPE_RED)}L0 ${n2(y + STRIPE_RED)}Z`;
+}).join("");
+
+const Stripe = ({ side }) => (
+  <svg className={`f7507-stripe f7507-stripe-${side}`} aria-hidden="true" focusable="false">
+    <path d={STRIPE_PATH} fill="#e4141b" />
+  </svg>
+);
+
 const Page = ({ children, className = "", footer = FOOTER }) => (
   <div className={`f7507-page ${className}`.trim()}>
+    <Stripe side="left" />
+    <Stripe side="right" />
     <div className="f7507-sheet">{children}</div>
     <div className="f7507-footer">{footer}</div>
   </div>
