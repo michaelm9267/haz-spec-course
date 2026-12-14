@@ -160,6 +160,54 @@ const LqMark = ({ x, y, size, air }) => {
   );
 };
 
+/**
+ * Excepted quantity mark (AFMAN Figure A19.1, § 173.4a(g)): a square with a hatched
+ * border, the circled "E" symbol, the class or division where the figure shows "*" and
+ * the shipper or consignee where it shows "**".
+ */
+const EqMark = ({ x, y, size, cls }) => {
+  const b = size * 0.07; // hatched border width
+  const key = `${Math.round(x)}-${Math.round(y)}`;
+  // the circled E
+  const cx = size / 2;
+  const cy = size * 0.36;
+  const rx = size * 0.27;
+  const ry = size * 0.18;
+  const ring = ry * 0.22;
+  const bar = ry * 0.16; // E strokes
+  const spine = cx - rx * 0.45;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <title>Excepted quantity mark</title>
+      <defs>
+        <pattern id={`eq-hatch-${key}`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="2.5" height="5" fill="#d0021b" />
+          <rect x="2.5" width="2.5" height="5" fill="#fff" />
+        </pattern>
+        <clipPath id={`eq-in-${key}`}>
+          <ellipse cx={cx} cy={cy} rx={rx - ring} ry={ry - ring} />
+        </clipPath>
+      </defs>
+      <rect width={size} height={size} fill={`url(#eq-hatch-${key})`} stroke="#d0021b" strokeWidth="0.6" />
+      <rect x={b} y={b} width={size - 2 * b} height={size - 2 * b} fill="#fff" />
+      <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="#000" />
+      <ellipse cx={cx} cy={cy} rx={rx - ring} ry={ry - ring} fill="#fff" />
+      <g clipPath={`url(#eq-in-${key})`} fill="#000">
+        <rect x={spine} y={cy - ry} width={bar * 1.3} height={ry * 2} />
+        {[-0.62, 0, 0.62].map((f) => (
+          <rect key={f} x={spine} y={cy + f * (ry - ring) - bar / 2} width={rx * 2} height={bar} />
+        ))}
+      </g>
+      <text x={cx} y={size * 0.7} textAnchor="middle" fontSize={size * 0.15} fontWeight="800">
+        {cls}
+      </text>
+      <text x={cx} y={size * 0.84} textAnchor="middle" fontSize={size * 0.075}>
+        Shipper/consignee
+      </text>
+    </g>
+  );
+};
+
 /** Two up-arrows over a bar, inside a border (package orientation marking). */
 const Arrows = ({ x, y, w }) => {
   const h = w * 0.9;
@@ -245,7 +293,7 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
   const lines = all.slice(0, 3);
   if (all.length > 3) lines[2] = `${lines[2].slice(0, max - 2)}…`;
 
-  const n = hazard.length + (cao ? 1 : 0) + (marks.lq ? 1 : 0) + (marks.liMark ? 1 : 0);
+  const n = hazard.length + (cao ? 1 : 0) + (marks.lq ? 1 : 0) + (marks.eq ? 1 : 0) + (marks.liMark ? 1 : 0);
   const size = Math.min(narrow ? 62 : 78, (W - 24 - 8 * Math.max(0, n - 1)) / Math.max(1, n));
   const ly = y0 + (narrow ? 72 : 82);
   const row = [];
@@ -276,6 +324,16 @@ function Front({ plan, num, air, x0, y0, W, H, narrow }) {
       <g key="lq">
         <LqMark x={x} y={ly} size={size} air={air} />
         <Callout n={num.lq} x={x + 4} y={ly + 4} />
+      </g>
+    );
+    lx += size + 8;
+  }
+  if (marks.eq) {
+    const x = lx;
+    row.push(
+      <g key="eq">
+        <EqMark x={x} y={ly} size={size} cls={marks.eq.cls} />
+        <Callout n={num.eq} x={x + 4} y={ly + 4} />
       </g>
     );
     lx += size + 8;

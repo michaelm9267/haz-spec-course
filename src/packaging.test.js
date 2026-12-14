@@ -313,6 +313,102 @@ describe("limited quantity suggestion", () => {
   });
 });
 
+describe("excepted quantity", () => {
+  const acetone = () => find(afman, "UN1090");
+  // AFMAN Table A19.1, Class 3 PG II: 30 mL per inner, 500 mL per package
+  const small = (item, o = {}) => pkg(item, { innerQty: "0.02", inners: "10", ...o });
+
+  test("suggests an excepted quantity when the quantities are within Table A19.1", () => {
+    const item = acetone();
+    const s = packagingPlan(item, small(item), { regKey: "afman", mode: "airPax" }).eqSuggestion;
+    expect(s.status).toBe("yes");
+    expect(s.row).toMatchObject({ inner: "30 mL", outer: "500 mL" });
+    // over the inner or the package limit: no suggestion
+    expect(packagingPlan(item, small(item, { innerQty: "0.05" }), { regKey: "afman", mode: "airPax" }).eqSuggestion).toBeNull();
+    expect(packagingPlan(item, small(item, { inners: "30" }), { regKey: "afman", mode: "airPax" }).eqSuggestion).toBeNull();
+    // a single packaging can't be one
+    expect(packagingPlan(item, small(item, { container: "1A1" }), { regKey: "afman", mode: "airPax" }).eqSuggestion).toBeNull();
+  });
+
+  test("“30 g or 30 mL” limits are read in the package's own units", () => {
+    const paint = find(cfr, "UN1263", "II");
+    const s = packagingPlan(paint, pkg(paint, { innerQty: "30", unit: "mL", inners: "10" }), { regKey: "cfr", mode: "highway" }).eqSuggestion;
+    expect(s.status).toBe("yes");
+    expect(packagingPlan(paint, pkg(paint, { innerQty: "31", unit: "mL" }), { regKey: "cfr", mode: "highway" }).eqSuggestion).toBeNull();
+  });
+
+  test("ticked (AFMAN): A19.2 packing, the excepted quantity mark only, no labels", () => {
+    const item = acetone();
+    const plan = packagingPlan(item, small(item, { exceptedQuantity: true }), { regKey: "afman", mode: "airPax" });
+    expect(plan.eq.applies).toBe(true);
+    expect(plan.eqSuggestion).toBeNull();
+    expect(plan.lqSuggestion).toBeNull();
+    expect(plan.marks.map((m) => m.key)).toEqual(["eq"]);
+    expect(plan.marks[0].cls).toBe("3");
+    expect(plan.labels).toEqual([]);
+    const cites = plan.packaging.map((p) => p.cite);
+    ["A19.2.3", "A19.2.4", "A19.2.5", "A19.2.6", "A19.2.7", "A19.2.9", "A19.2.12"].forEach((c) => expect(cites).toContain(`AFMAN 24-604, ${c}`));
+    expect(plan.packaging.find((p) => p.cite === "AFMAN 24-604, A19.2.6").text).toMatch(/absorbent/);
+    expect(plan.notes.join(" ")).toMatch(/No Shipper's Declaration/);
+  });
+
+  test("ticked (49 CFR): § 173.4a packing; documents depend on the mode", () => {
+    const paint = find(cfr, "UN1263", "II");
+    const p = pkg(paint, { innerQty: "30", unit: "mL", inners: "10", exceptedQuantity: true });
+    const ground = packagingPlan(paint, p, { regKey: "cfr", mode: "highway" });
+    expect(ground.packaging.map((x) => x.cite)).toEqual(expect.arrayContaining(["§ 173.4a(e)(1)", "§ 173.4a(e)(3)", "§ 173.4a(f)"]));
+    expect(ground.notes.join(" ")).toMatch(/no shipping paper by highway/);
+    expect(ground.cao).toBe(false);
+    const air = packagingPlan(paint, p, { regKey: "cfr", mode: "airPax" });
+    expect(air.notes.join(" ")).toMatch(/Dangerous Goods in Excepted Quantities/);
+    expect(air.marks[0].detail).toMatch(/whole mark goes on one side/);
+  });
+
+  test("ticked but over the limits: a warning and the fully regulated package", () => {
+    const item = acetone();
+    const plan = packagingPlan(item, small(item, { innerQty: "1", exceptedQuantity: true }), { regKey: "afman", mode: "airPax" });
+    expect(plan.eq).toBeNull();
+    expect(plan.warnings.join(" ")).toMatch(/exceeds the excepted quantity limit of 30 mL/);
+    expect(plan.marks.map((m) => m.key)).toContain("spec");
+    expect(plan.labels.map((l) => l.code)).toEqual(["3"]);
+  });
+
+  test("not eligible: says why and keeps the full plan", () => {
+    const acid = find(afman, "UN1754");
+    const plan = packagingPlan(acid, pkg(acid, { innerQty: "0.02", exceptedQuantity: true }), { regKey: "afman", mode: "airCao" });
+    expect(plan.eq).toBeNull();
+    expect(plan.eqSuggestion).toBeNull();
+    expect(plan.warnings.join(" ")).toMatch(/Not eligible as an excepted quantity: .*not permitted/);
+    expect(plan.labels.length).toBeGreaterThan(0);
+  });
+
+  test("excepted quantity packages stay off the Shipper's Declaration", () => {
+    const item = acetone();
+    const { lines, skipped } = declarationLines([small(item, { exceptedQuantity: true })], afman.items, { regKey: "afman", mode: "airPax" });
+    expect(lines).toHaveLength(0);
+    expect(skipped[0].reason).toMatch(/Excepted quantity: no Shipper's Declaration/);
+  });
+
+  test("the Use excepted quantity button ticks it and shows the excepted quantity packing", async () => {
+    await act(() => loadRegulation("afman"));
+    localStorage.setItem("hazref.regulation", "afman");
+    localStorage.setItem("hazref.packaging.afman", JSON.stringify({ mode: "airPax", packages: [small(acetone())] }));
+    window.location.hash = "#/packaging";
+    render(<App />);
+    const card = await screen.findByRole("region", { name: "UN1090 ACETONE" });
+    expect(within(card).getByText(/Suggested: ship as an excepted quantity/)).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Use excepted quantity" }));
+    expect(within(card).getByLabelText(/Ship as an excepted quantity/)).toBeChecked();
+    expect(within(card).getByLabelText(/Ship as a limited quantity/)).not.toBeChecked();
+    expect(within(card).getByText("Excepted quantity mark (class 3)")).toBeInTheDocument();
+    expect(within(card).getByText("Excepted quantity limits")).toBeInTheDocument();
+    expect(within(card).getByText("No hazard labels.")).toBeInTheDocument();
+    // ticking limited quantity clears it
+    fireEvent.click(within(card).getByLabelText(/Ship as a limited quantity/));
+    expect(within(card).getByLabelText(/Ship as an excepted quantity/)).not.toBeChecked();
+  });
+});
+
 describe("gas cylinders in a box (UN1013 carbon dioxide)", () => {
   const boxed = (data, o) => {
     const item = find(data, "UN1013");

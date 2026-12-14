@@ -129,6 +129,50 @@ const LqSuggestion = ({ s, item, pkg, regKey, onUse }) => {
   );
 };
 
+/** What changes when a package goes as an excepted quantity. */
+const eqBenefits = (regKey) =>
+  regKey === "afman"
+    ? "the excepted quantity mark (Figure A19.1) instead of the hazard marks and labels, and no Shipper's Declaration (A19.2.13)"
+    : "the excepted quantity mark (§ 173.4a(g)) instead of the hazard marks and labels, and no shipping paper (§ 173.4a(h))";
+
+/**
+ * Suggests an excepted quantity when the entry allows it and the quantities entered
+ * are within the limits (exceptedQuantityCheck). Shown ahead of the limited quantity
+ * suggestion, since an excepted quantity is the lighter of the two.
+ */
+const EqSuggestion = ({ s, item, pkg, regKey, onUse }) => {
+  const use = (
+    <button type="button" className="decl-secondary" onClick={onUse}>
+      Use excepted quantity
+    </button>
+  );
+  const packing =
+    regKey === "afman"
+      ? "Pack it as A19.2.3–A19.2.7 require (inner receptacle, cushioned and absorbent intermediate packaging, strong rigid outer)"
+      : "Pack it as § 173.4a(e)–(f) require (inner receptacle, cushioned intermediate packaging, strong rigid outer, drop and stacking tested)";
+  if (s.status === "yes")
+    return (
+      <div className="pkg-lq-suggest yes" role="status">
+        <p>
+          <strong>Suggested: ship as an excepted quantity.</strong> {item.un} at {s.quantity.text}
+          {Number(pkg.inners) > 1 ? ` (${pkg.inners} × ${pkg.innerQty} ${pkg.unit})` : ""} is within the limits ({limitsText(s.row)}).
+          As an excepted quantity: {eqBenefits(regKey)}. {packing}. The marks and labels below are for a fully regulated package.{" "}
+          <small>({s.card.cite})</small>
+        </p>
+        {use}
+      </div>
+    );
+  return (
+    <div className="pkg-lq-suggest maybe" role="status">
+      <p>
+        <strong>May qualify as an excepted quantity.</strong> {s.card.summary}
+        {s.row ? ` Limits: ${limitsText(s.row)}.` : ""} <small>({s.card.cite})</small>
+      </p>
+      {use}
+    </div>
+  );
+};
+
 /** FedEx's own rules for this package (when "FedEx shipment" is ticked). */
 const FedexBox = ({ checks, service }) =>
   checks.length > 0 && (
@@ -361,7 +405,7 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
     const keep = CONTAINERS[pkg.container]?.states.includes(state);
     onChange({
       ...pkg,
-      ...(state === "article" ? { ...defaultArticle(item), limitedQuantity: false } : {}),
+      ...(state === "article" ? { ...defaultArticle(item), limitedQuantity: false, exceptedQuantity: false } : {}),
       state,
       container: keep ? pkg.container : defaultContainer(state),
       inner: INNERS[pkg.inner]?.states.includes(state) ? pkg.inner : defaultInner(state),
@@ -528,8 +572,18 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
           <label className="decl-checkbox">
             <input
               type="checkbox"
+              checked={Boolean(pkg.exceptedQuantity)}
+              onChange={(e) => onChange({ ...pkg, exceptedQuantity: e.target.checked, ...(e.target.checked ? { limitedQuantity: false } : {}) })}
+            />{" "}
+            Ship as an excepted quantity
+          </label>
+        )}
+        {!isArticle && !li && (
+          <label className="decl-checkbox">
+            <input
+              type="checkbox"
               checked={pkg.limitedQuantity}
-              onChange={set("limitedQuantity")}
+              onChange={(e) => onChange({ ...pkg, limitedQuantity: e.target.checked, ...(e.target.checked ? { exceptedQuantity: false } : {}) })}
             />{" "}
             Ship as a limited quantity
           </label>
@@ -555,13 +609,22 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
               ))}
             </ul>
           )}
+          {plan.eqSuggestion && (
+            <EqSuggestion
+              s={plan.eqSuggestion}
+              item={item}
+              pkg={pkg}
+              regKey={regKey}
+              onUse={() => onChange({ ...pkg, exceptedQuantity: true, limitedQuantity: false, container: single ? "4G" : pkg.container })}
+            />
+          )}
           {plan.lqSuggestion && (
             <LqSuggestion
               s={plan.lqSuggestion}
               item={item}
               pkg={pkg}
               regKey={regKey}
-              onUse={() => onChange({ ...pkg, limitedQuantity: true, container: single ? "4G" : pkg.container })}
+              onUse={() => onChange({ ...pkg, limitedQuantity: true, exceptedQuantity: false, container: single ? "4G" : pkg.container })}
             />
           )}
           {plan.lithium && LI_STATUS[plan.lithium.status] && (
@@ -617,6 +680,30 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
                 </ol>
               ) : (
                 <p className="pkg-none">No hazard labels.</p>
+              )}
+              {plan.eq?.applies && plan.eq.rows.length > 0 && (
+                <>
+                  <h3>Excepted quantity limits</h3>
+                  <table className="pkg-lq">
+                    <thead>
+                      <tr>
+                        <th />
+                        <th>Inner</th>
+                        <th>Package</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {plan.eq.rows.map((r) => (
+                        <tr key={r.label}>
+                          <td>{r.label}</td>
+                          <td>{r.inner}</td>
+                          <td>{r.outer}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <Cite>{plan.eq.cite}</Cite>
+                </>
               )}
               {plan.lq?.applies && plan.lq.rows.length > 0 && (
                 <>

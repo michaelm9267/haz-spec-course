@@ -12,7 +12,7 @@
 // (general packaging and air), 178.503 (UN specification marks).
 
 import { inhalationZone, newLine, technicalNameRequired, UNITS, parseLimit } from "./declaration";
-import { afmanLimitedQuantity, cfrLimitedQuantity, division, physicalState } from "./quantities";
+import { afmanExceptedQuantity, afmanLimitedQuantity, cfrExceptedQuantity, cfrLimitedQuantity, division, physicalState } from "./quantities";
 import { fedexChecks, fedexService } from "./fedex";
 import { ARTICLE_DETAIL_KEYS, articleKind, articleRules, defaultArticle } from "./articles";
 import { lithiumEntry, lithiumPlan } from "./lithium";
@@ -252,6 +252,7 @@ export const newPackage = (item) => {
     technicalName: "",
     rq: false,
     limitedQuantity: false,
+    exceptedQuantity: false,
     inner: defaultInner(state),
     ...(articleKind(item) ? defaultArticle(item) : {}),
     ...(lithiumEntry(item) ? { liUnit: "battery", liRating: "", liCount: "1", liSoc30: false, liDamaged: false, liButton: false, liSmallConsignment: false } : {}),
@@ -371,6 +372,131 @@ export function limitedQuantityCheck(item, pkg, { regKey, mode }) {
   return { ...base, problems, quantity, status };
 }
 
+/** A limit like "30 g or 30 mL": the part in the same dimension (mass / volume) as the amount. */
+const limitFor = (limitText, amount) => {
+  const parts = (limitText || "").split(/\s+or\s+/).map(parseLimit).filter(Boolean);
+  return parts.find((l) => l.dim === amount.dim) || null;
+};
+
+/**
+ * Would this package go as an excepted quantity? Uses the entry's excepted quantity
+ * rules (AFMAN A19.2 and Table A19.1, or 49 CFR 173.4a) and the quantities entered.
+ * Same statuses as limitedQuantityCheck. One material per package: for mixed
+ * materials the A19.2.11 / § 173.4a(d) aggregate rule has to be checked by hand.
+ */
+export function exceptedQuantityCheck(item, pkg, { regKey }) {
+  const state = pkg.state || defaultState(item);
+  const container = containerOf({ ...pkg, state });
+  const card = regKey === "afman" ? afmanExceptedQuantity(item) : cfrExceptedQuantity(item);
+  const row = card.rows[0] || null;
+  const base = { card, row, problems: [] };
+  if (card.status === "not-permitted" || state === "article") return { ...base, status: "no" };
+
+  const problems = [];
+  if (container.kind === "single")
+    problems.push("Excepted quantities need an inner receptacle, cushioned intermediate packaging and a strong rigid outer packaging, not a single packaging.");
+  // gas limits are water capacity, which the quantity entered doesn't give
+  if (state === "gas" || container.shape === "cylinder") return { ...base, problems, status: problems.length ? "over" : "check" };
+  const quantity = packageQuantity(pkg);
+  if (problems.length || !quantity) return { ...base, problems, quantity, status: problems.length ? "over" : "noqty" };
+  let known = false;
+  if (row) {
+    const inner = limitFor(row.inner, quantity);
+    const outer = limitFor(row.outer, quantity);
+    if (inner && quantity.innerBase > inner.value + 1e-9) problems.push(`Each inner receptacle exceeds the excepted quantity limit of ${inner.text}.`);
+    if (outer && quantity.base > outer.value + 1e-9) problems.push(`The package total (${quantity.text}) exceeds the excepted quantity limit of ${outer.text} per package.`);
+    known = Boolean(inner && outer);
+  }
+  const status = problems.length ? "over" : card.status === "check" || !known ? "check" : "yes";
+  return { ...base, problems, quantity, status };
+}
+
+/**
+ * The plan for a package shipped as an excepted quantity: AFMAN A19.2 or 49 CFR 173.4a.
+ * Inner receptacle → cushioned (and, for liquids, absorbent) intermediate packaging →
+ * strong rigid outer; the excepted quantity mark; no hazard labels, UN specification
+ * marks or Shipper's Declaration.
+ */
+function exceptedQuantityPlan({ item, pkg, eqCheck, afman, air, mode, liquid, container, quantity, plan, fedex, packaging, marks, warnings, notes }) {
+  const { card } = eqCheck;
+  const A = (p) => `AFMAN 24-604, ${p}`;
+  const C = (p) => `§ 173.4a${p}`;
+  const outerName = container.name.toLowerCase().replace(" (outer)", "");
+
+  packaging.push({
+    text: afman
+      ? "Inner packaging: plastic at least 0.2 mm thick, glass, earthenware or metal, that won't react with or be broken down by the material."
+      : `Inner receptacle: plastic, glass, porcelain, stoneware, earthenware or metal${liquid ? "; plastic used for liquids must be at least 0.2 mm (0.008 in) thick" : ""}. It must not react with the material.`,
+    cite: afman ? A("A19.2.3") : C("(e)(1)"),
+  });
+  packaging.push({
+    text: afman
+      ? "Closures held securely, tightly and effectively in place with tape, self-shrink plastic, wire or other positive means."
+      : "Removable closures held securely in place with wire, tape or other positive means; a receptacle with a molded screw-thread neck needs a leak-proof threaded cap.",
+    cite: afman ? A("A19.2.4") : C("(e)(2)"),
+  });
+  if (liquid && afman) packaging.push({ text: "Don't fill liquid inner packagings completely: leave room for expansion at 55 °C (130 °F).", cite: A("A19.2.5") });
+  packaging.push({
+    text: `Intermediate packaging: pack each inner packaging securely in it with cushioning, so the contents stay contained if something breaks or leaks, whatever way up the package is${
+      liquid ? `. For liquids, put in enough absorbent to soak up the entire contents of the inner packaging${afman ? "" : " (the cushioning can be the absorbent if it doesn't react with the material)"}` : ""
+    }.`,
+    cite: afman ? A("A19.2.6") : C("(e)(3)"),
+  });
+  packaging.push({
+    text: `Outer packaging: pack the intermediate packaging securely in a strong, rigid outer packaging — this ${outerName} (it doesn't need to be UN-specification).`,
+    cite: afman ? A("A19.2.7") : C("(e)(4)"),
+  });
+  packaging.push({
+    text: afman
+      ? "Size: at least two of the three outside dimensions must be 100 mm (4 in) or more (a cylindrical package: height and diameter both at least 100 mm)."
+      : "Size: big enough for all the markings — the excepted quantity mark alone is at least 100 × 100 mm (3.9 in).",
+    cite: afman ? A("A19.2.9") : C("(e)(6), (g)(2)"),
+  });
+  packaging.push({
+    text: `Package tests: the complete package, inner receptacles filled to 95% (solids) or 98% (liquids), must survive 1.8 m (6 ft) drops — ${
+      container.shape === "drum" ? "top chime, base chime and side" : "bottom, top, long side, short side and a corner"
+    } — and a 24-hour stacking load equal to 3 m (10 ft) of identical packages, with no breakage or leakage${afman ? "" : ". Keep the test records"}.`,
+    cite: afman ? A("A19.2.12") : C("(f)"),
+  });
+  if (quantity)
+    packaging.push({ text: `Net quantity in this package: ${quantity.text}${num(pkg.inners) > 1 ? ` (${num(pkg.inners)} × ${pkg.innerQty} ${pkg.unit})` : ""}.`, cite: "" });
+  else warnings.push("Enter the quantity per inner receptacle to check this package against the excepted quantity limits.");
+  if (eqCheck.status === "check") notes.push(`Excepted quantity: ${card.summary}`);
+
+  const cls = division(item.hazardClass);
+  marks.push(
+    {
+      key: "eq",
+      cls,
+      text: `Excepted quantity mark (class ${cls})`,
+      detail: `Red or black hatched square at least 100 × 100 mm (3.9 in) on a white or contrasting background. Where the mark shows “*”, put the primary hazard class or division of each material in the package (${cls}); where it shows “**”, the shipper's or consignee's name if it isn't elsewhere on the package.${
+        air && !afman ? " By air, the whole mark goes on one side of the package." : ""
+      }`,
+      cite: afman ? A("A19.2.13 and Figure A19.1") : C("(g)"),
+    }
+  );
+
+  notes.push(
+    afman
+      ? "No Shipper's Declaration, hazard labels or other Attachment 14, 15 or 17 markings (A19.2.13.3)."
+      : air
+        ? "No hazard labels or shipping paper. If an air waybill goes with it, it must say “Dangerous Goods in Excepted Quantities” and give the number of packages (§ 173.4a(h)(2))."
+        : `No hazard labels and no shipping paper by ${mode === "rail" ? "rail" : "highway"} (§ 173.4a(h)(1)).`,
+    afman
+      ? "Don't put other hazardous material that needs a Shipper's Declaration in the same package (A19.2.10)."
+      : "Packing different materials together must not break the § 173.21 rules on forbidden combinations (§ 173.4a(e)(5)).",
+    afman
+      ? "Different materials in one outer packaging: n1/M1 + n2/M2 + … (actual net quantity over the Table A19.1 package limit for each) must be 1.0 or less (A19.2.11)."
+      : "Different materials in one outer packaging: the lowest package limit of those materials applies (§ 173.4a(d)).",
+    afman
+      ? "Overpacks may be used, and may also hold packages of nonhazardous material (A19.2.8)."
+      : "Overpacks may be used (§ 173.25); if the excepted quantity mark isn't visible through it, mark the overpack too — it doesn't need “OVERPACK” (§ 173.4a(e)(8), (g)(4)).",
+    ...(afman ? [] : ["Not allowed in checked or carry-on baggage (§ 173.4a(j)). Everyone who offers or carries it must know § 173.4a (§ 173.4a(i))."])
+  );
+
+  return plan({ eq: { ...card, applies: true }, fedex });
+}
+
 /**
  * The suggestion for one package.
  * @returns {{
@@ -415,7 +541,7 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
         })
       : [];
   const plan = (extra = {}) => ({
-    blocked: null, shape: container.shape, container, single, packaging, marks, labels, warnings, notes, lq: null, lqSuggestion: null, quantity, cao: false, fedex: fedexFor(undefined), ...extra,
+    blocked: null, shape: container.shape, container, single, packaging, marks, labels, warnings, notes, lq: null, eq: null, lqSuggestion: null, eqSuggestion: null, quantity, cao: false, fedex: fedexFor(undefined), ...extra,
   });
 
   // "Comb liq" (49 CFR) / "COMBUSTIB LE LIQUID" (AFMAN, as extracted): no hazard label
@@ -446,6 +572,16 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
       warnings: [...warnings, ...a.warnings],
       notes: [...notes, ...a.notes],
     });
+  }
+
+  // ---------- excepted quantity ----------
+  const eqCheck = exceptedQuantityCheck(item, pkg, { regKey });
+  if (pkg.exceptedQuantity) {
+    const { card } = eqCheck;
+    const fully = "The suggestions below are for a fully regulated package.";
+    if (eqCheck.status === "no") warnings.push(`Not eligible as an excepted quantity: ${card.summary} ${fully}`);
+    else if (eqCheck.status === "over") warnings.push(...eqCheck.problems, fully);
+    else return exceptedQuantityPlan({ item, pkg, eqCheck, afman, air, mode, liquid, container, quantity, plan, fedex: fedexFor(undefined), packaging, marks, warnings, notes });
   }
 
   // ---------- limited quantity ----------
@@ -697,6 +833,8 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
 
   // not ticked: say whether this UN number and quantity would qualify
   const lqSuggestion = !pkg.limitedQuantity && lqCheck.status !== "no" ? lqCheck : null;
+  // excepted quantity: raised only when it could apply (lithium batteries have their own exceptions)
+  const eqSuggestion = !pkg.exceptedQuantity && ["yes", "check"].includes(eqCheck.status) ? eqCheck : null;
   if (li) {
     const out = lithiumOverrides(plan({ lq: null, cao, lqSuggestion: null, fedex: fedexFor(false) }), li, { afman, container, LABEL });
     if (ch3)
@@ -705,7 +843,7 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
       ];
     return out;
   }
-  return plan({ lq, cao, lqSuggestion, fedex: fedexFor(isLq) });
+  return plan({ lq, cao, lqSuggestion, eqSuggestion, fedex: fedexFor(isLq) });
 }
 
 /**
@@ -885,6 +1023,13 @@ export function declarationLines(packages, items, { regKey, mode }) {
     const plan = packagingPlan(item, pkg, { regKey, mode });
     if (plan.blocked) {
       skipped.push({ item, reason: plan.blocked });
+      return;
+    }
+    if (plan.eq?.applies) {
+      skipped.push({
+        item,
+        reason: regKey === "afman" ? "Excepted quantity: no Shipper's Declaration needed (AFMAN A19.2.13.3)" : "Excepted quantity: no shipping paper needed by highway, rail or air (§ 173.4a(h))",
+      });
       return;
     }
     if (plan.lithium?.noShippingPaper) {
