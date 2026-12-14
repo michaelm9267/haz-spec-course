@@ -55,7 +55,7 @@ const buildTabs = (config, data) =>
       { key: "kg", header: "RQ (kg)", width: "8rem" },
     ],
   },
-  // regulation-specific tabs (49 CFR: Appendix A radionuclides, Appendix B, library …)
+  // regulation-specific tabs (49 CFR: radionuclides from 40 CFR 302.4, Appendix B, library …)
   ...(config.extraTabs ? config.extraTabs(data) : []),
   // IATA: the FedEx Express operator variations
   config.tabs.variations && {

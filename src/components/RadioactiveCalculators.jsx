@@ -118,9 +118,9 @@ const NuclideForm = ({ data, afman, reportable = false }) => {
       {complete && <Result label="Sum of activity fractions">{format(sum)} · {verdict}</Result>}
       <p className="calc-method">
         <CfrText text={reportable
-          ? (afman ? "AFMAN A26.5.2.2 and 49 CFR § 172.101, Appendix A, Table 2." : "49 CFR § 172.101, Appendix A, Table 2.")
+          ? (afman ? "AFMAN A26.5.2.2 and 49 CFR § 172.101, Appendix A (40 CFR 302.4, Appendix B)." : "49 CFR § 172.101, Appendix A (40 CFR 302.4, Appendix B).")
           : source} />
-        {reportable ? " Use Appendix A for unknown radionuclides or activities." : " Check the source table footnotes and other packaging requirements."}
+        {reportable ? " Use 40 CFR 302.4, Appendix B for unknown radionuclides or activities." : " Check the source table footnotes and other packaging requirements."}
       </p>
     </>
   );

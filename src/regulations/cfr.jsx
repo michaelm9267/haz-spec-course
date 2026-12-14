@@ -62,7 +62,7 @@ const cfr = {
   tabs: {
     items: "Hazardous Materials Table (§172.101)",
     provisions: "Special Provisions (§172.102)",
-    substances: "Hazardous Substances (App. A)",
+    substances: "Hazardous Substances (40 CFR 302.4)",
   },
   symbols: {
     "+": "Proper shipping name, hazard class and packing group are fixed, whether or not the material meets the class definition.",
@@ -138,11 +138,11 @@ const cfr = {
     { label: "FedEx Ground", value: fedexGround(i)?.text || "No restriction listed in the FedEx Ground table" },
   ],
 
-  // Appendix A Table 2, Appendix B and the full-text library (see HazTables)
+  // radionuclides (40 CFR 302.4 Appendix B, which § 172.101 Appendix A refers to), Appendix B and the full-text library (see HazTables)
   extraTabs: (data) => [
     {
       key: "radionuclides",
-      label: "Radionuclides (App. A, Table 2)",
+      label: "Radionuclides (40 CFR 302.4, App. B)",
       rows: data.radionuclides,
       filterPlaceholder: "Filter by radionuclide",
       getRowKey: (r, i) => `${r.radionuclide}|${i}`,

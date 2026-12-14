@@ -99,7 +99,7 @@ describe("§ 172.101 Hazardous Materials Table", () => {
     expect(acetone[1].section_title).toMatch(/Non-bulk packagings for liquid hazardous materials in Packing Group II/);
   });
 
-  test("Appendix A Table 2 (radionuclides) and Appendix B (marine pollutants) are imported", () => {
+  test("radionuclides (40 CFR 302.4 Appendix B) and Appendix B (marine pollutants) are imported", () => {
     expect(rads.find((r) => r.radionuclide === "Actinium-225")).toMatchObject({ atomicNumber: "89", rqCi: "1", rqTBq: ".037" });
     expect(marine.length).toBeGreaterThan(400);
     expect(marine.some((m) => m.severe)).toBe(true);

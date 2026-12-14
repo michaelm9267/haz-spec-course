@@ -7,8 +7,10 @@ Standard library only. From the repo root:
     python3 scripts/cfr/build_cfr.py --date 2026-11-30
     python3 scripts/cfr/build_cfr.py --check          # exit 10 if eCFR has a newer date than the data
 
-Downloads 49 CFR Parts 105–110 and 171–180 (full XML, eCFR versioner API), the per-section
-amendment history (eCFR versions API) and PHMSA final rules (Federal Register API), then writes:
+Downloads 49 CFR Parts 105–110 and 171–180 (full XML, eCFR versioner API), 40 CFR Part 302
+(the hazardous substances and radionuclides lists, which § 172.101 Appendix A refers to), the
+per-section amendment history (eCFR versions API) and PHMSA final rules (Federal Register API),
+then writes:
 
   public/data/49CFR.sqlite      full regulatory text (sections, paragraphs, tables, notes),
                                 §172.101 table and appendices, special provisions, packaging
@@ -36,6 +38,7 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -82,9 +85,9 @@ def cached(cache, name, url):
     return data
 
 
-def latest_date():
+def latest_date(title=49):
     titles = json.loads(fetch(f"{API}/titles.json"))["titles"]
-    return next(t for t in titles if t["number"] == 49)["up_to_date_as_of"]
+    return next(t for t in titles if t["number"] == title)["up_to_date_as_of"]
 
 
 def fr_rules(cache):
@@ -150,16 +153,11 @@ def rq(value):
 
 
 def appendix_tables(sec):
-    subs = []
-    for c in body(table_by_caption(sec, "Table 1 to Appendix A")):
-        if len(c) == 2 and c[0]:
-            lb, kg = rq(c[1])
-            subs.append({"substance": c[0], "lbs": lb, "kg": kg, "raw": c[1]})
-    rads = []
-    for c in body(table_by_caption(sec, "Table 2 to Appendix A")):
-        if len(c) == 3 and c[0]:
-            ci, tbq = rq(c[2])
-            rads.append({"radionuclide": c[0], "atomicNumber": c[1], "rqCi": ci, "rqTBq": tbq, "raw": c[2]})
+    """§ 172.101 Appendix B (marine pollutants) and the label substitution table.
+
+    Appendix A (hazardous substances, radionuclides) no longer has tables of its own since the
+    2026-12-10 edition: it refers to 40 CFR 302.4, read by epa_tables().
+    """
     marine = []
     for c in body(table_by_caption(sec, "List of Marine Pollutants")):
         if len(c) == 2 and c[1]:
@@ -168,7 +166,68 @@ def appendix_tables(sec):
     for c in body(table_by_caption(sec, "Label Substitution Table")):
         if len(c) == 2 and c[0]:
             labels.append({"code": c[0], "name": c[1]})
-    return subs, rads, marine, labels
+    return marine, labels
+
+
+# 40 CFR 302.4 names carry line-break artifacts from the printed table ("2- chloroethyl"):
+# a hyphen followed by a space inside a chemical name is joined up again.
+BROKEN_HYPHEN = re.compile(r"(?<=[\w\])′])- (?=[\w\[(])")
+# Appendix B to § 302.4 footnote marks on radionuclide names (Radium-226Φ, Radionuclides@)
+RAD_FOOTNOTE = re.compile(r"[@&§$†*ΦφΘ]+$")
+
+
+def tbq_text(bq):
+    """Becquerels as terabecquerels written the way the old § 172.101 table did (".037", "3.7")."""
+    v = format(Decimal(str(bq)) / Decimal(10) ** 12, "f").rstrip("0").rstrip(".")
+    return v[1:] if v.startswith("0.") else v
+
+
+def name_text(td):
+    """A Table 302.4 name cell without its footnote marks (Benzene<sup>a</sup>, Zinc<sup>III</sup>)."""
+    td = ET.fromstring(ET.tostring(td))
+    for parent in list(td.iter()):
+        for i, child in reversed(list(enumerate(parent))):
+            if child.tag == "sup":
+                tail = child.tail or ""
+                parent.remove(child)
+                if i:
+                    parent[i - 1].tail = (parent[i - 1].tail or "") + tail
+                else:
+                    parent.text = (parent.text or "") + tail
+    return E.text(td)
+
+
+def epa_tables(root):
+    """40 CFR 302.4: Table 302.4 (hazardous substances) and Appendix B (radionuclides).
+
+    Kept in the shape the old § 172.101 Appendix A tables had: RQ in pounds (kg) and in
+    curies (TBq), RCRA F and K wastes by their code. Table 302.4 entries whose RQ isn't a
+    number ("**" for broad classes with none assigned, "§" pointing to Appendix B, "(##)",
+    blank headings) are returned separately as `skipped`.
+    """
+    subs, skipped = [], []
+    for tr in table_by_caption(root, "Table 302.4").find("TBODY").iter("TR"):
+        tds = tr.findall("TD")
+        if len(tds) != 5:
+            continue
+        name = BROKEN_HYPHEN.sub("-", name_text(tds[0]))
+        if not name:
+            continue
+        name = re.sub(r"^([FK]\d{3})\s*—.*", r"\1", name, flags=re.S)  # "K062—Spent pickle liquor …" → "K062"
+        rcra = E.text(tds[3]).strip()
+        if re.fullmatch(r"D\d{3}", rcra) and not name.startswith(rcra):
+            name = f"{rcra} {name}"  # "D001 Unlisted Hazardous Wastes Characteristic of Ignitability"
+        raw = E.text(tds[4]).strip()
+        m = re.match(r"^([\d.,]+)\s*\(([\d.,]+)\)$", raw)
+        (subs if m else skipped).append({"substance": name, "lbs": m[1] if m else "", "kg": m[2] if m else "", "raw": raw, "casrn": E.text(tds[1])})
+    rads = []
+    for c in body(table_by_caption(root, "Appendix B to § 302.4")):
+        if len(c) == 3 and c[0]:
+            raw = c[2].strip()
+            m = re.match(r"^([\d.]+)\s*&?\s*\(([\d.]+)\s*E\s*(\d+)\)$", raw)
+            ci, tbq = (m[1], tbq_text(Decimal(m[2]) * Decimal(10) ** int(m[3]))) if m else (raw, "")
+            rads.append({"radionuclide": RAD_FOOTNOTE.sub("", c[0]).strip(), "atomicNumber": c[1], "rqCi": ci, "rqTBq": tbq, "raw": raw})
+    return subs, rads, skipped
 
 
 SP_KIND = re.compile(r"^(TP|IB|IP|[ABNRTW])?\d+$")
@@ -184,7 +243,7 @@ QTY_OK = re.compile(r"^(|Forbidden|No limit|No Limit|See A105|Less than \.1 kg|[
 UN_OK = re.compile(r"^(|UN\d{4}|NA\d{4}|ID\d{4})$")
 
 
-def validate(rows, dropped, sps, sections, xref_missing, pkg_unresolved, structure_counts, parsed_counts, subs, rads, marine):
+def validate(rows, dropped, sps, sections, xref_missing, pkg_unresolved, structure_counts, parsed_counts, subs, rads, marine, no_rq=()):
     checks = []
 
     def check(name, ok, detail="", level="error"):
@@ -206,8 +265,12 @@ def validate(rows, dropped, sps, sections, xref_missing, pkg_unresolved, structu
     miss = {p: (structure_counts.get(p), parsed_counts.get(p)) for p in PARTS if structure_counts.get(p) != parsed_counts.get(p)}
     check("Every section and appendix in the eCFR structure was parsed", not miss, json.dumps(miss))
     check("Cross-references point to sections that exist", not xref_missing, ", ".join(sorted(xref_missing)[:40]), "warn")
-    check("Appendix A Table 1 (hazardous substances) parsed", len(subs) > 1000, f"{len(subs)} substances")
-    check("Appendix A Table 2 (radionuclides) parsed", len(rads) > 500, f"{len(rads)} radionuclides")
+    check("40 CFR 302.4 Table 302.4 (hazardous substances) parsed", len(subs) > 1000, f"{len(subs)} substances")
+    check("40 CFR 302.4 Appendix B (radionuclides) parsed", len(rads) > 500, f"{len(rads)} radionuclides")
+    check("40 CFR 302.4: entries without a numeric RQ left out of the list (broad classes, headings)", len(no_rq) < 80,
+          f"{len(no_rq)}: " + "; ".join(f"{x['substance'][:40]} ({x['raw'] or 'blank'})" for x in no_rq[:12]), "warn")
+    footnoted = [x["radionuclide"] for x in rads if re.search(r"[^\w\s().-]", x["radionuclide"])]
+    check("40 CFR 302.4 Appendix B: radionuclide names have no footnote marks left", not footnoted, ", ".join(footnoted), "warn")
     check("Appendix B (marine pollutants) parsed", len(marine) > 400, f"{len(marine)} marine pollutants")
     numbers = {s["number"] for s in sections}
     # a section whose text is all in numbered subsections (178.33 → 178.33-1 …) is a group heading
@@ -351,7 +414,13 @@ def main():
     sec101 = next(d for d in root172.iter("DIV8") if d.get("N") == "172.101")
     sec102 = next(d for d in root172.iter("DIV8") if d.get("N") == "172.102")
     rows, dropped = hmt_rows(sec101)
-    subs, rads, marine, label_subst = appendix_tables(sec101)
+    marine, label_subst = appendix_tables(sec101)
+
+    # § 172.101 Appendix A refers to 40 CFR 302.4 for hazardous substances and radionuclides.
+    # Title 40's eCFR date can lag title 49's: use the latest one not after the 49 CFR date.
+    epa_date = min(date, latest_date(40))
+    epa_xml = cached(cache, f"t40-part-302-{epa_date}.xml", f"{API}/full/{epa_date}/title-40.xml?part=302")
+    subs, rads, no_rq = epa_tables(ET.fromstring(epa_xml))
     sps = F.parse_special_provisions(sec102)
 
     numbers = {s["number"] for s in sections}
@@ -388,7 +457,7 @@ def main():
             else:
                 pkg_refs.append((i + 1, col, raw, "", 0, ""))
 
-    checks = validate(rows, dropped, sps, sections, xref_missing, pkg_unresolved, structure_counts, parsed_counts, subs, rads, marine)
+    checks = validate(rows, dropped, sps, sections, xref_missing, pkg_unresolved, structure_counts, parsed_counts, subs, rads, marine, no_rq)
     errors = [c for c in checks if c["status"] == "error"]
     warns = [c for c in checks if c["status"] == "warn"]
     status = "failed" if errors else "passed with warnings" if warns else "passed"
@@ -471,7 +540,7 @@ def main():
     meta = {
         "asOf": date,
         "retrieved": retrieved,
-        "source": "eCFR (https://www.ecfr.gov), Title 49 Parts 105–110 and 171–180; Federal Register API (final rules)",
+        "source": f"eCFR (https://www.ecfr.gov), Title 49 Parts 105–110 and 171–180; Title 40 § 302.4 as of {epa_date} (hazardous substances, radionuclides); Federal Register API (final rules)",
         "validation": status,
         "checks": f"{sum(c['status'] == 'pass' for c in checks)} of {len(checks)} passed",
         "counts": counts,
@@ -546,7 +615,7 @@ def main():
             pkg_codes[sct["number"]] = by_par
     write("packaging-codes.json", pkg_codes)
 
-    write("meta.json", {"asOf": date, "retrieved": retrieved, "source": "https://www.ecfr.gov/current/title-49", "validation": status, "checks": meta["checks"]})
+    write("meta.json", {"asOf": date, "retrieved": retrieved, "source": "https://www.ecfr.gov/current/title-49", "rqSource": "40 CFR 302.4", "rqAsOf": epa_date, "validation": status, "checks": meta["checks"]})
 
     report = {"date": date, "retrieved": retrieved, "validation": status, "checks": checks, "counts": counts, "database_bytes": db_path.stat().st_size,
               "changes": {k: ({kk: (len(vv) if isinstance(vv, list) else vv) for kk, vv in v.items()} if isinstance(v, dict) else v) for k, v in changes.items()},
@@ -574,7 +643,7 @@ def change_report(changes, checks, status, date, prev):
     out += [f"  - removed: {a}" for a in h["removed"][:100]]
     for c in h["changed"][:200]:
         out.append(f"  - changed: {c['entry']}: " + "; ".join(f"{k}: “{v[0]}” → “{v[1]}”" for k, v in c["columns"].items()))
-    for name, label in (("special_provisions", "§172.102 special provisions"), ("hazardous_substances", "Appendix A hazardous substances"), ("sections", "Regulatory text (sections)")):
+    for name, label in (("special_provisions", "§172.102 special provisions"), ("hazardous_substances", "40 CFR 302.4 hazardous substances"), ("sections", "Regulatory text (sections)")):
         d = changes[name]
         out += ["", f"## {label}", f"- Added: {', '.join(d['added'][:60]) or 'none'}", f"- Removed: {', '.join(d['removed'][:60]) or 'none'}", f"- Changed: {', '.join(d['changed'][:120]) or 'none'}"]
         if d.get("note"):
