@@ -662,6 +662,206 @@ function Cylinder({ plan, num }) {
   );
 }
 
+// ---------- vehicles, engines, equipment and machinery ----------
+
+const GROUND = 252;
+
+/** A wheel: tyre, rim and hub. */
+const Wheel = ({ cx, cy, r }) => (
+  <g>
+    <circle cx={cx} cy={cy} r={r} fill="#2b2b2b" />
+    <circle cx={cx} cy={cy} r={r * 0.55} fill="#9aa1aa" />
+    <circle cx={cx} cy={cy} r={r * 0.18} fill="#555" />
+  </g>
+);
+
+/** Side view of a truck; a gas-powered one carries its fuel tank under the bed. */
+const Truck = ({ gas }) => (
+  <g>
+    <title>{gas ? "Vehicle, flammable gas powered" : "Vehicle, flammable liquid powered"}</title>
+    <rect x="40" y="140" width="205" height="82" rx="3" fill="#6b7b4b" stroke="#3d4630" />
+    {[0, 1, 2, 3].map((i) => (
+      <line key={i} x1={70 + i * 45} y1="146" x2={70 + i * 45} y2="216" stroke="#55623b" />
+    ))}
+    <path d="M250 222 V128 H312 L342 168 V222 Z" fill="#6b7b4b" stroke="#3d4630" />
+    <path d="M258 136 H308 L330 166 H258 Z" fill="#cfe3ef" stroke="#3d4630" />
+    <rect x="336" y="196" width="10" height="10" fill="#f2c14e" />
+    <rect x="36" y="214" width="314" height="10" fill="#3d4630" />
+    {gas && (
+      <g>
+        <rect x="150" y="205" width="80" height="22" rx="11" fill="#e8e8e8" stroke="#555" />
+        <text x="190" y="220" textAnchor="middle" fontSize="9" fontWeight="700">
+          LPG
+        </text>
+      </g>
+    )}
+    <rect x="318" y="182" width="16" height="22" rx="2" fill="#4d5838" stroke="#3d4630" />
+    <Wheel cx={88} cy={GROUND - 22} r={22} />
+    <Wheel cx={142} cy={GROUND - 22} r={22} />
+    <Wheel cx={300} cy={GROUND - 22} r={22} />
+  </g>
+);
+
+/** Battery-powered forklift: mast and forks at the front, battery under the seat. */
+const Forklift = () => (
+  <g>
+    <title>Battery-powered vehicle or equipment</title>
+    <rect x="128" y="58" width="12" height="176" fill="#5b5b5b" />
+    <rect x="144" y="58" width="6" height="176" fill="#7a7a7a" />
+    <rect x="66" y="222" width="80" height="8" fill="#4a4a4a" />
+    <rect x="132" y="190" width="8" height="40" fill="#4a4a4a" />
+    <path d="M160 92 H262 V150" fill="none" stroke="#333" strokeWidth="5" />
+    <line x1="160" y1="92" x2="160" y2="150" stroke="#333" strokeWidth="5" />
+    <path d="M152 150 H300 Q316 150 316 170 V232 H152 Z" fill="#e2a72e" stroke="#8a6416" />
+    <rect x="196" y="160" width="62" height="40" rx="3" fill="#3a3a3a" stroke="#222" />
+    <text x="227" y="185" textAnchor="middle" fontSize="11" fill="#fff" fontWeight="700">
+      + −
+    </text>
+    <rect x="236" y="128" width="20" height="24" rx="4" fill="#2b2b2b" />
+    <Wheel cx={180} cy={GROUND - 20} r={20} />
+    <Wheel cx={286} cy={GROUND - 18} r={18} />
+  </g>
+);
+
+/** Engine-driven generator on a skid; a gas-powered one has its cylinder alongside. */
+const Generator = ({ gas }) => (
+  <g>
+    <title>{gas ? "Engine, flammable gas powered" : "Engine or machinery, internal combustion"}</title>
+    <rect x="56" y={GROUND - 22} width="292" height="14" fill="#4a4a4a" />
+    <rect x="66" y="104" width="254" height="126" rx="4" fill="#5f7a5a" stroke="#34442f" />
+    {[0, 1, 2, 3, 4, 5].map((i) => (
+      <line key={i} x1="84" y1={124 + i * 12} x2="170" y2={124 + i * 12} stroke="#34442f" strokeWidth="2" />
+    ))}
+    <rect x="200" y="122" width="56" height="40" fill="#2f3a2c" stroke="#1d241b" />
+    {[0, 1, 2].map((i) => (
+      <circle key={i} cx={214 + i * 14} cy="136" r="4" fill="#9fd3ae" />
+    ))}
+    <rect x="270" y="80" width="12" height="26" fill="#3a3a3a" />
+    <rect x="84" y="200" width="120" height="16" rx="3" fill="#47603f" stroke="#34442f" />
+    {gas && (
+      <g>
+        <rect x="324" y="126" width="34" height="98" rx="14" fill="#e8e8e8" stroke="#555" />
+        <text x="341" y="180" textAnchor="middle" fontSize="8" fontWeight="700" transform="rotate(-90 341 180)">
+          PROPANE
+        </text>
+      </g>
+    )}
+  </g>
+);
+
+/** Machinery or apparatus: a test stand with gauges and lines. */
+const Machinery = () => (
+  <g>
+    <title>Dangerous goods in machinery or apparatus</title>
+    <rect x="96" y="86" width="208" height="142" rx="4" fill="#8a96a3" stroke="#4d5966" />
+    {[0, 1, 2].map((i) => (
+      <g key={i}>
+        <circle cx={132 + i * 46} cy="118" r="14" fill="#fff" stroke="#333" strokeWidth="2" />
+        <line x1={132 + i * 46} y1="118" x2={140 + i * 46} y2="110" stroke="#c8102e" strokeWidth="2" />
+      </g>
+    ))}
+    <path d="M110 160 H290 M150 160 V210 M250 160 V210" stroke="#3a3a3a" strokeWidth="5" fill="none" />
+    <rect x="108" y="228" width="10" height={GROUND - 228} fill="#4d5966" />
+    <rect x="282" y="228" width="10" height={GROUND - 228} fill="#4d5966" />
+  </g>
+);
+
+const ARTICLE_SHAPES = {
+  vehicleLiquid: () => <Truck />,
+  vehicleGas: () => <Truck gas />,
+  battery: () => <Forklift />,
+  engineLiquid: () => <Generator />,
+  engineGas: () => <Generator gas />,
+  engineOther: () => <Generator />,
+  machinery: () => <Machinery />,
+};
+
+/** The shipping name and UN number, wrapped into a box. */
+const PsnPlate = ({ text, x, y, w, n, title }) => {
+  const lines = wrap(text, Math.floor((w - 12) / 6.6));
+  return (
+    <g>
+      <title>{title || text}</title>
+      <rect x={x} y={y} width={w} height={lines.length * 12 + 8} fill="#fff" stroke="#000" />
+      {lines.map((l, i) => (
+        <text key={i} x={x + 6} y={y + 15 + i * 12} fontSize="10" fontWeight="700">
+          {l}
+        </text>
+      ))}
+      <Callout n={n} x={x} y={y} />
+    </g>
+  );
+};
+
+/**
+ * A vehicle, engine, piece of equipment or machinery as prepared: unpackaged, on a pallet or
+ * skid, or in a crate — with the marks and labels articleMarking() calls for, numbered like
+ * the lists beside it, or a note that none are required.
+ */
+export const ArticleDrawing = ({ plan, kind, item }) => {
+  const num = calloutNumbers(plan);
+  const shape = ARTICLE_SHAPES[kind] || ARTICLE_SHAPES.machinery;
+  const crate = plan.container?.shape === "box";
+  const pallet = plan.container?.declarationType === "On a pallet";
+  const marks = Object.fromEntries(plan.marks.map((m) => [m.key, m]));
+  const label = plan.labels[0];
+  const none = !plan.marks.length && !plan.labels.length;
+  const cites = [...new Set([plan.exempt?.marks?.cite, plan.exempt?.labels?.cite].filter(Boolean))].join(" · ");
+  return (
+    <svg className="pkg-drawing" viewBox="0 0 400 300" role="img" aria-label={`Illustration of ${item.un} ${item.name} as prepared, with its markings and labels`}>
+      <line x1="10" y1={GROUND} x2="390" y2={GROUND} stroke="#b9b9b9" strokeWidth="2" />
+      {pallet && !crate && (
+        <g>
+          <title>Pallet or skid</title>
+          <rect x="30" y={GROUND - 6} width="340" height="6" fill="#c9a77c" stroke="#8d6a3f" />
+          {[0, 1, 2].map((i) => (
+            <rect key={i} x={34 + i * 160} y={GROUND - 14} width="20" height="8" fill="#b08e63" />
+          ))}
+        </g>
+      )}
+      <g transform={pallet && !crate ? "translate(0 -14)" : undefined} opacity={crate ? 0.18 : 1}>
+        {shape()}
+      </g>
+      {crate && (
+        <g>
+          <title>Strong, rigid outer packaging (crate)</title>
+          <rect x="24" y="50" width="352" height={GROUND - 50} fill="#d8b98f" fillOpacity="0.55" stroke="#6f5434" strokeWidth="3" />
+          {[1, 2, 3, 4].map((i) => (
+            <line key={i} x1="24" y1={50 + i * 40} x2="376" y2={50 + i * 40} stroke="#8d6a3f" strokeOpacity="0.5" />
+          ))}
+          <path d={`M24 50 L376 ${GROUND} M376 50 L24 ${GROUND}`} stroke="#8d6a3f" strokeOpacity="0.35" strokeWidth="6" />
+        </g>
+      )}
+      {marks.psn &&
+        (crate ? (
+          <PsnPlate text={marks.psn.text} title={marks.psn.detail} x={40} y={64} w={210} n={num.psn} />
+        ) : (
+          <PsnPlate text={marks.psn.text} title={marks.psn.detail} x={104} y={pallet ? 124 : 138} w={label ? 132 : 188} n={num.psn} />
+        ))}
+      {marks.address && <AddressCard x={264} y={64} w={100} h={50} n={num.address} />}
+      {label && (
+        <g>
+          <HazardLabel code={label.code} x={crate ? 286 : 242} y={crate ? 140 : pallet ? 124 : 138} size={crate ? 72 : 56} />
+          <Callout n={num[label.key]} x={crate ? 290 : 246} y={crate ? 144 : pallet ? 128 : 142} />
+        </g>
+      )}
+      {none && (
+        <g>
+          <rect x="60" y="10" width="280" height={cites ? 38 : 26} rx="13" fill="#e3f4e8" stroke="#9fd3ae" />
+          <text x="200" y="27" textAnchor="middle" fontSize="11" fontWeight="700" fill="#1f5c33">
+            No marks or labels required as prepared
+          </text>
+          {cites && (
+            <text x="200" y="41" textAnchor="middle" fontSize="9" fill="#1f5c33">
+              {cites}
+            </text>
+          )}
+        </g>
+      )}
+    </svg>
+  );
+};
+
 /** numbering: marks first, then labels, in list order */
 export const calloutNumbers = (plan) => {
   const num = {};

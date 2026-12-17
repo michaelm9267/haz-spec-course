@@ -592,7 +592,7 @@
 }
 
 .f7507-value {
-  font-family: "Courier New", Courier, monospace;
+  font-family: "Times New Roman", Times, serif;
   font-size: 11px;
   font-weight: 700;
 }
@@ -691,7 +691,7 @@
 }
 
 .f7507-goods td {
-  font-family: "Courier New", Courier, monospace;
+  font-family: "Times New Roman", Times, serif;
   font-size: 10.5px;
   font-weight: 700;
   border-top: 0;
@@ -1331,4 +1331,47 @@
   .decl-toolbar-group .decl-tool-icon {
     display: none;
   }
+}
+
+/* a line's Additional Handling Information details (AFMAN Key 19) */
+.decl-handling {
+  margin: 12px 0 0;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.decl-handling legend {
+  padding: 0 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.decl-handling-more {
+  margin-top: 8px;
+  font-size: 0.9rem;
+}
+
+.decl-handling-more summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+/* Shipment type: the label in the corner, the two choices centred in the box (level with
+   the passenger / cargo aircraft choices beside it) */
+.f7507 td.f7507-shiptype {
+  position: relative;
+  vertical-align: middle;
+  padding-top: 18px;
+}
+
+.f7507-shiptype > .f7507-label {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+}
+
+.f7507-shiptype > .f7507-choices {
+  margin: 0;
 }

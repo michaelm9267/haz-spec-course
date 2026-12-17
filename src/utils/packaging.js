@@ -11,10 +11,10 @@
 // 49 CFR: §§ 172.301–172.338 (marking), 172.400–172.450 (labeling), 173.24–173.27
 // (general packaging and air), 178.503 (UN specification marks).
 
-import { inhalationZone, newLine, technicalNameRequired, UNITS, parseLimit } from "./declaration";
+import { inhalationZone, newLine, technicalNameRequired, UNITS, parseLimit, properName, psnUnchosen, PSN_CITE } from "./declaration";
 import { afmanExceptedQuantity, afmanLimitedQuantity, cfrExceptedQuantity, cfrLimitedQuantity, division, physicalState } from "./quantities";
 import { fedexChecks, fedexService } from "./fedex";
-import { ARTICLE_DETAIL_KEYS, articleKind, articleRules, defaultArticle } from "./articles";
+import { ARTICLE_DETAIL_KEYS, articleKind, articleMarking, articleRules, defaultArticle } from "./articles";
 import { lithiumEntry, lithiumPlan } from "./lithium";
 import PACKAGING_CODES from "../data-file/cfr/packaging-codes.json";
 
@@ -249,6 +249,7 @@ export const newPackage = (item) => {
     inners: "1",
     count: "1",
     netExplosive: "",
+    psn: "",
     technicalName: "",
     rq: false,
     limitedQuantity: false,
@@ -566,11 +567,16 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
   // ---------- vehicles, engines, machinery, battery-powered equipment ----------
   if (state === "article") {
     const a = articleRules(item, pkg, { regKey, mode, chapter3: ch3 });
+    // marks and labels: none while it can be readily identified, except as articleMarking says
+    const m = a.nonRegulated ? { marks: [], labels: [], notes: [] } : articleMarking(item, pkg, { regKey, container, mode, name: properName(item, pkg.psn) });
     return plan({
       article: a,
       packaging: a.steps,
+      marks: m.marks,
+      labels: m.labels,
       warnings: [...warnings, ...a.warnings],
-      notes: [...notes, ...a.notes],
+      notes: [...notes, ...a.notes, ...m.notes],
+      exempt: m.exempt || { marks: null, labels: null },
     });
   }
 
@@ -734,13 +740,15 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
   // ---------- markings ----------
   const tech = technicalNameRequired(item, regKey);
   const techName = pkg.technicalName.trim();
-  const psn = `${item.name}${techName ? ` (${techName})` : tech ? " (technical name)" : ""}`;
+  const psn = `${properName(item, pkg.psn)}${techName ? ` (${techName})` : tech ? " (technical name)" : ""}`;
   marks.push({
     key: "psn",
     text: `${pkg.rq ? "RQ " : ""}${item.un} ${psn}`,
     detail: `Proper shipping name and ID number${tech ? ", with the technical name in parentheses" : ""}${pkg.rq ? ", with “RQ” for a reportable quantity of a hazardous substance" : ""}.`,
     cite: MARK || (pkg.rq ? "§§ 172.301(a), 172.324" : "§ 172.301(a)"),
   });
+  if (psnUnchosen(item, pkg.psn))
+    warnings.push(`“${item.name}” offers a choice of names: choose the one proper shipping name for the package (${PSN_CITE[regKey] || PSN_CITE.cfr}).`);
   if (tech && !techName) warnings.push("This entry needs a technical name in parentheses after the shipping name: fill in the Technical name field.");
   marks.push({ key: "address", text: "Shipper and consignee name and address", detail: "Name and address of the consignor (shipper) and consignee.", cite: MARK || "§ 172.301(d)" });
   if (box) {
@@ -1041,6 +1049,7 @@ export function declarationLines(packages, items, { regKey, mode }) {
     const boxes = num(pkg.count) || 1;
     lines.push({
       ...newLine(item, regKey),
+      psn: pkg.psn || "",
       technicalName: pkg.technicalName || "",
       // an overpack's packages are the cylinders in it (AFMAN Table A17.1 Key 16.1.6)
       packages: String(overpacked ? boxes * box.perBox : boxes),

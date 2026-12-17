@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import LithiumCalculator from "./LithiumCalculator";
 import CellCalculator from "./CellCounter";
 import BottleConversion from "./BottleConversion";
+import UnitConverter from "./UnitConverter";
 import { LimitedQuantityCalculator, RadionuclideCalculator, TransportIndexCalculator } from "./RadioactiveCalculators";
 import { useRegulation } from "../regulations/RegulationContext";
 import { CYLINDERS, GAS_DATA, PRESSURE_UNITS, VOLUME_UNITS, cylinderContents, fToC, gasState } from "../utils/gas";
@@ -372,7 +373,7 @@ const CylinderCalculator = () => {
   );
 };
 
-// One tab per calculator; the open one is in the URL (?calc=lithium) so links can go straight to it.
+// One entry per calculator in the dropdown; the open one is in the URL (?calc=lithium) so links can go straight to it.
 const CALCULATORS = [
   { key: "cylinder", label: "Gas cylinder contents", Component: CylinderCalculator },
   { key: "bottle", label: "Gas bottle conversion", Component: BottleConversion },
@@ -381,6 +382,7 @@ const CALCULATORS = [
   { key: "radionuclide", label: "Radionuclide", Component: RadionuclideCalculator },
   { key: "limited-quantity", label: "Limited quantity", Component: LimitedQuantityCalculator },
   { key: "transport-index", label: "Transport index", Component: TransportIndexCalculator },
+  { key: "units", label: "Unit converter", Component: UnitConverter },
 ];
 
 const Calculators = () => {
@@ -399,22 +401,17 @@ const Calculators = () => {
   return (
     <div className="calculators">
       <h1>Calculators</h1>
-      <div className="tabs calc-tabs" role="tablist" aria-label="Calculators">
-        {CALCULATORS.map((c) => (
-          <button
-            key={c.key}
-            role="tab"
-            id={`calc-tab-${c.key}`}
-            aria-selected={c === active}
-            aria-controls="calc-panel"
-            className={`tab${c === active ? " active" : ""}`}
-            onClick={() => open(c.key)}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id="calc-panel" aria-labelledby={`calc-tab-${active.key}`}>
+      <label className="calc-picker">
+        <span>Calculator</span>
+        <select value={active.key} onChange={(e) => open(e.target.value)}>
+          {CALCULATORS.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div id="calc-panel" role="region" aria-label={active.label}>
         <Component />
       </div>
     </div>

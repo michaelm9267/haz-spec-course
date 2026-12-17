@@ -158,7 +158,7 @@ export const blankDeclaration = (regKey, home = loadHomeShipper()) => ({
   emergencyContactIntl: "",
   // FedEx shipment (49 CFR or IATA): check FedEx Ground / Express rules
   fedex: false,
-  // undefined = filled from the articles' fuel and batteries (AFMAN Key 19.7.1)
+  // undefined = filled automatically from each line (AFMAN Key 19; utils/handling.js)
   additionalInfo: undefined,
   signatory: "",
   signatoryTitle: "",
@@ -171,6 +171,8 @@ export const afmanLimitedQuantityPacking = "A19.3";
 
 export const newLine = (item, regKey) => ({
   id: item.id,
+  // the chosen name of an "A or B" entry (psnOptions); "" until one is chosen
+  psn: "",
   technicalName: "",
   packages: "1",
   // vehicles, engines, machinery: the item itself is the "type of packing" ("808 Generator")
@@ -198,11 +200,34 @@ export const inhalationZone = (item) => {
 export const subsidiaries = (item) =>
   (item.subsidiaryHazards || []).filter((s) => /^\d/.test(s) && division(s) !== division(item.hazardClass));
 
+// ---------- choosing one proper shipping name ----------
+// "Carbon dioxide, solid or Dry ice": the "or" offers a choice of names, and only one goes on
+// the package and the declaration (49 CFR 172.101(c)(2); AFMAN A4.5.3.2). A new name starts
+// with a capital, a number or "(" after "or" ("or Acetic acid solution", "or 2,5-Norbornadiene",
+// "or (BIO) Medical waste"). A lower-case "or" is descriptive text ("wet or hot", "with or
+// without burster"), and so is "Packing Group II or III".
+const PSN_SPLIT = /,?\s+or\s+(?=[A-Z(]|\d+(?:,\d+)*-)(?!(?:I{1,3}|IV)\b)/;
+
+/** The names to choose from in an "A or B" entry; [] when there is no choice ("see" entries included). */
+export const psnOptions = (name) => {
+  if (!name || /\bsee\b/i.test(name)) return [];
+  const parts = name.split(PSN_SPLIT).map((p) => p.trim().replace(/,$/, "")).filter(Boolean);
+  return parts.length > 1 ? parts : [];
+};
+
+/** The proper shipping name for a line or package: the chosen alternative, or the entry's name. */
+export const properName = (item, choice) => (choice && psnOptions(item.name).includes(choice) ? choice : item.name);
+
+/** The "or" entry still needs one of its names chosen. */
+export const psnUnchosen = (item, choice) => psnOptions(item.name).length > 0 && properName(item, choice) === item.name;
+
+export const PSN_CITE = { afman: "AFMAN 24-604, A4.5.3.2", cfr: "49 CFR 172.101(c)(2)", iata: "49 CFR 172.101(c)(2)" };
+
 export const technicalNameRequired = (item, regKey) =>
   regKey === "afman" ? (item.symbols || "").includes("✭") : (item.symbols || "").includes("G");
 
 export const shippingName = (line, item) =>
-  `${line.waste ? "Waste " : ""}${item.name}${line.technicalName.trim() ? ` (${line.technicalName.trim()})` : ""}`;
+  `${line.waste ? "Waste " : ""}${properName(item, line.psn)}${line.technicalName.trim() ? ` (${line.technicalName.trim()})` : ""}`;
 
 export const classText = (item) => {
   const subs = subsidiaries(item);
@@ -296,6 +321,8 @@ export function checkDeclaration(decl, items, regKey, substances = [], erg = nul
     const label = `Line ${n + 1} (${item.un || item.name})`;
     if (item.forbidden) add("error", `${label}: this entry is forbidden for transport.`);
     if (item.airForbidden && (isAir(decl) || regKey === "afman")) add("error", `${label}: forbidden on aircraft.`);
+    if (psnUnchosen(item, line.psn))
+      add("error", `${label}: “${item.name}” offers a choice of names. Choose the one proper shipping name that fits the material (${PSN_CITE[regKey] || PSN_CITE.cfr}).`);
     if (technicalNameRequired(item, regKey) && !line.technicalName.trim())
       add("error", `${label}: a technical name is required in parentheses after the shipping name.`);
     if (!num(line.packages)) add("error", `${label}: enter the number of ${line.article ? "items" : "packages"}.`);
@@ -337,7 +364,7 @@ export function checkDeclaration(decl, items, regKey, substances = [], erg = nul
     if (erg && item.un && !ergFor(erg, item))
       add("warn", `${label}: ${item.un} is not listed in the ${erg.edition}. Enter emergency response information for it yourself.`);
 
-    const sub = substanceMap.get(item.name.toLowerCase()) || substanceMap.get(line.technicalName.trim().toLowerCase());
+    const sub = substanceMap.get(properName(item, line.psn).toLowerCase()) || substanceMap.get(item.name.toLowerCase()) || substanceMap.get(line.technicalName.trim().toLowerCase());
     if (sub && !line.rq)
       add("warn", `${label}: ${sub.substance} is a listed hazardous substance (RQ ${sub.lbs} lb / ${sub.kg} kg). Mark "RQ" if a package contains at least that amount.`);
   });

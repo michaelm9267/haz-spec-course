@@ -288,7 +288,7 @@ const DeclarationPage = ({
                 <div className="f7507-value">{decl.departure}</div>
               </div>
             </td>
-            <td rowSpan={2}>
+            <td rowSpan={2} className="f7507-shiptype">
               <L>SHIPMENT TYPE: (DELETE NON-APPLICABLE)</L>
               <div className="f7507-choices">
                 <Choice deleted={decl.radioactive}>NON-RADIOACTIVE</Choice>

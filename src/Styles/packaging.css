@@ -183,6 +183,18 @@
   color: var(--text-muted);
 }
 
+.pkg-exempt p {
+  margin: 0 0 0.3rem;
+}
+
+.pkg-exempt blockquote {
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  border-left: 3px solid #9fd3ae;
+  background: #f3faf5;
+  font-size: 0.92rem;
+}
+
 .pkg-notes {
   color: var(--text-muted);
   font-size: 0.92rem;

@@ -138,17 +138,26 @@ describe("articles on the declaration: the item is the type of packing", () => {
   });
 });
 
-describe("Additional Handling Information from fuel and batteries (AFMAN Key 19.7.1)", () => {
+describe("Additional Handling Information from fuel and batteries (AFMAN Key 19.8.1)", () => {
   const { handlingEntries, handlingLine, metricWithUs } = require("./utils/articles");
 
   test("metric first, U.S. units in parentheses", () => {
     expect(metricWithUs("10", "gal")).toBe("37.9 L (10 gal)");
     expect(metricWithUs("38", "L")).toBe("38 L (10 gal)");
     expect(metricWithUs("20", "lb")).toBe("9.1 kg (20 lb)");
+    expect(metricWithUs("300", "mL")).toBe("300 mL (10.1 fl oz)");
+  });
+
+  test("fuel: drained and purged, drained to 500 mL or less, or the amount (in mL, L or gal)", () => {
+    const e = (o) => handlingEntries("engineLiquid", { fuelType: "diesel", ...o })[0];
+    expect(e({ fuel: "purged" })).toBe("Drained and Purged");
+    expect(e({ fuel: "residual" })).toBe("Diesel Fuel, Class 3, Drained to less than 500 mL");
+    expect(e({ fuel: "residual", fuelAmount: "300", fuelUnit: "mL" })).toBe("Diesel Fuel, Class 3, Drained to less than 500 mL");
+    expect(e({ fuel: "quarter", fuelAmount: "750", fuelUnit: "mL" })).toBe("Diesel Fuel, Class 3, 750 mL (25.4 fl oz)");
   });
 
   test("fuel by PSN, class and quantity; batteries counted; extinguishers and jerricans", () => {
-    const d = { description: "808 Generator", fuel: "residual", fuelType: "diesel", fuelAmount: "0.5", fuelUnit: "gal", battery: "wet", batteryCount: "2", extinguishers: "1", jerricans: "2", jerricanL: "19" };
+    const d = { description: "808 Generator", fuel: "quarter", fuelType: "diesel", fuelAmount: "0.5", fuelUnit: "gal", battery: "wet", batteryCount: "2", extinguishers: "1", jerricans: "2", jerricanL: "19" };
     expect(handlingEntries("engineLiquid", d)).toEqual([
       "Diesel Fuel, Class 3, 1.9 L (0.5 gal)",
       "2 ea. Batteries, Wet, Filled with Acid, Class 8",
@@ -164,11 +173,12 @@ describe("Additional Handling Information from fuel and batteries (AFMAN Key 19.
     expect(handlingEntries("battery", { battery: "lithiumIon", batteryCount: "4" })).toEqual(["4 ea. Lithium Ion Batteries, Class 9"]);
   });
 
-  test("the guide asks for the fuel amount, and flags a battery nobody identified", () => {
+  test("the guide asks for the fuel amount (not when drained to 500 mL), and flags a battery nobody identified", () => {
     const gen = find(A, "UN3528");
-    const p = plan(gen, { fuelAmount: "", battery: "unknown" }, { regKey: "afman", mode: "airPax" });
-    expect(p.warnings.join(" ")).toMatch(/amount of fuel.*Key 19.7.1.1/);
+    const p = plan(gen, { fuel: "half", fuelAmount: "", battery: "unknown" }, { regKey: "afman", mode: "airPax" });
+    expect(p.warnings.join(" ")).toMatch(/amount of fuel.*Key 19.8.1.1/);
     expect(p.warnings.join(" ")).toMatch(/Identify the battery/);
+    expect(plan(gen, { fuel: "residual", fuelAmount: "" }, { regKey: "afman", mode: "airPax" }).warnings.join(" ")).not.toMatch(/amount of fuel/);
   });
 
   test("the details travel from the guide to the declaration line", () => {
@@ -180,7 +190,7 @@ describe("Additional Handling Information from fuel and batteries (AFMAN Key 19.
     );
     expect(lines[0].details).toMatchObject({ fuelType: "diesel", fuelAmount: "2", battery: "wet", batteryCount: "1" });
     expect(handlingLine("engineLiquid", { ...lines[0].details, description: lines[0].packageType })).toBe(
-      "808 Generator: Diesel Fuel, Class 3, 2 L (0.5 gal); 1 ea. Batteries, Wet, Filled with Acid, Class 8"
+      "808 Generator: Diesel Fuel, Class 3, Drained to less than 500 mL; 1 ea. Batteries, Wet, Filled with Acid, Class 8"
     );
   });
 });
@@ -210,8 +220,9 @@ describe("declaration page: Additional Handling Information fills itself", () =>
     await act(() => loadRegulation("afman"));
 
     const box = screen.getByLabelText(/Additional handling information/);
-    expect(box.value).toBe("808 Generator: Diesel Fuel, Class 3, 2 L (0.5 gal); 1 ea. Batteries, Wet, Filled with Acid, Class 8");
-    expect(screen.getByText(/AFMAN 24-604 Key 19.7.1 requires/)).toBeInTheDocument();
+    // one statement per line, each with the item it belongs to
+    expect(box.value).toBe("808 Generator: Diesel Fuel, Class 3, Drained to less than 500 mL\n808 Generator: 1 ea. Batteries, Wet, Filled with Acid, Class 8");
+    expect(screen.getByText(/one statement per line \(AFMAN 24-604 Key 19\)/)).toBeInTheDocument();
 
     // two batteries: the text follows
     fireEvent.change(screen.getByLabelText("Number of batteries"), { target: { value: "2" } });

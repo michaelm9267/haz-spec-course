@@ -35,9 +35,12 @@ import { CfrText } from "./CfrViews";
 import Chapter3Toggle from "./Chapter3Toggle";
 import { useChapter3 } from "../utils/chapter3";
 import AssetPicker from "./AssetPicker";
-import { articleKind, assetType, defaultArticle, fuelOptions, handlingLine } from "../utils/articles";
+import { articleKind, assetType, defaultArticle, fuelOptions } from "../utils/articles";
+import { autoHandlingText } from "../utils/handling";
+import HandlingDetails from "./HandlingDetails";
 import ArticleDetails from "./ArticleDetails";
 import "../Styles/declaration.css";
+import PsnChoice from "./PsnChoice";
 
 const OLD_AFMAN_CERTIFICATION = /^I hereby certify that the contents of this consignment .*transport by military aircraft according to AFMAN 24-604/;
 
@@ -181,6 +184,7 @@ const LineEditor = ({ index, line, item, regKey, ergInfo, onChange, onRemove }) 
         </button>
       </div>
       <div className="decl-fields">
+        <PsnChoice item={item} value={line.psn} regKey={regKey} onChange={(psn) => onChange({ ...line, psn })} />
         <Field label={`Technical name${needsTech ? " (required)" : ""}`} wide hint={needsTech ? "This entry requires a technical name in parentheses." : undefined}>
           <input value={line.technicalName} onChange={set("technicalName")} placeholder={needsTech ? "e.g. Toluene, Xylene" : "Optional"} />
         </Field>
@@ -263,6 +267,7 @@ const LineEditor = ({ index, line, item, regKey, ergInfo, onChange, onRemove }) 
           <input type="checkbox" checked={line.waste} onChange={set("waste")} /> Waste
         </label>
       </div>
+      <HandlingDetails item={item} line={line} regKey={regKey} onChange={(handling) => onChange({ ...line, handling })} />
     </li>
   );
 };
@@ -440,13 +445,8 @@ const ShippersDeclaration = () => {
     [decl.lines, data]
   );
   // Additional Handling Information follows the articles' fuel and batteries until the user edits it
-  const autoHandling = data
-    ? decl.lines
-        .filter((l) => l.article && data.items[l.id])
-        .map((l) => handlingLine(articleKind(data.items[l.id]), { ...defaultArticle(data.items[l.id]), ...l.details, description: l.packageType }))
-        .filter(Boolean)
-        .join("\n")
-    : "";
+  // one statement per line, from each line's UN number and details (AFMAN Key 19)
+  const autoHandling = data ? autoHandlingText(decl.lines, data.items, key) : "";
   const additionalInfo = decl.additionalInfo ?? autoHandling;
   const resolved = {
     ...decl,
@@ -914,10 +914,12 @@ const ShippersDeclaration = () => {
               decl.additionalInfo === undefined
                 ? autoHandling
                   ? key === "afman"
-                    ? "Filled in from each vehicle's or equipment's fuel and batteries, as AFMAN 24-604 Key 19.7.1 requires. Edit to override."
-                    : "Filled in from each vehicle's or equipment's fuel and batteries. § 173.220 doesn't require it by name; keep it if your carrier wants it, or edit it. Edit to override."
-                  : "Vehicles and equipment fill this in from their fuel and batteries."
-                : "Edited by you. Use “Fill from items” to rebuild it from the vehicles and equipment."
+                    ? "Filled in from each line's UN number and its Additional handling details, one statement per line (AFMAN 24-604 Key 19). Edit to override."
+                    : "Filled in from each vehicle's or equipment's fuel and batteries, one entry per line. § 173.220 doesn't require it by name; keep it if your carrier wants it, or edit it. Edit to override."
+                  : key === "afman"
+                    ? "Fills in from each line's UN number (AFMAN 24-604 Key 19) once a line needs a statement."
+                    : "Vehicles and equipment fill this in from their fuel and batteries."
+                : "Edited by you. Use “Fill from items” to rebuild it from the items."
             }
           >
             <textarea

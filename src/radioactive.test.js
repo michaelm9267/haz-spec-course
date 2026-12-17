@@ -65,13 +65,13 @@ test("exposes the three calculators through the Calculators route", async () => 
     enter("Activity", "3.7");
     expect(screen.getByText(/meets or exceeds the reportable quantity/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Limited quantity" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Calculator" }), { target: { value: "limited-quantity" } });
     await choose("Br-77");
     enter("Activity unit", "TBq");
     enter("Activity", "0.004");
     expect(screen.getByText(/exceeds the activity limit/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Transport index" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Calculator" }), { target: { value: "transport-index" } });
     enter("Maximum dose rate at 1 meter", "0.008");
     enter("Maximum surface dose rate (optional)", "0.6");
     expect(screen.getByText("0.8 · III-Yellow")).toBeInTheDocument();

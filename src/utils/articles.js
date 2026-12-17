@@ -82,8 +82,8 @@ export const FUEL_OPTIONS = {
   },
 };
 // ---------- batteries ----------
-// psn / cls: how it's described as an accessorial hazard (AFMAN Key 19.7.1.2);
-// nonHazardous: "Non-hazardous battery installed" instead (Key 19.7.1.7; A67, § 173.159a).
+// psn / cls: how it's described as an accessorial hazard (AFMAN Key 19.8.1.2);
+// nonHazardous: "Non-hazardous battery installed" instead (Key 19.8.1.7; A67, § 173.159a).
 export const BATTERY_TYPES = {
   none: { label: "No battery" },
   wet: {
@@ -134,7 +134,7 @@ export const BATTERY_OPTIONS = Object.fromEntries(Object.entries(BATTERY_TYPES).
 
 // ---------- fuel ----------
 // psn / cls as in the 49 CFR § 172.101 table (AFMAN uses the same names), e.g.
-// "Fuel, Aviation, Turbine Engine, Class 3, 38 L" (AFMAN Key 19.7.1.1).
+// "Fuel, Aviation, Turbine Engine, Class 3, 38 L" (AFMAN Key 19.8.1.1).
 export const FUEL_GROUPS = ["Ground fuels", "Aviation fuels", "Alcohol fuels", "Gaseous fuels", "Other"];
 export const FUEL_TYPES = {
   // ground fuels
@@ -202,11 +202,12 @@ export const batteryFor = (asset, current = "none") =>
 
 // ---------- Additional Handling Information ----------
 const fmt1 = (n) => (Math.round(n * 10) / 10).toLocaleString("en-US");
-const TO_METRIC = { gal: 3.785411784, lb: 0.45359237 };
-/** "38 L (10 gal)": metric first, U.S. units in parentheses (AFMAN Key 19.1.1). */
+const TO_METRIC = { gal: 3.785411784, lb: 0.45359237, floz: 29.5735295625 };
+/** "38 L (10 gal)", "300 mL (10.1 fl oz)": metric first, U.S. units in parentheses (AFMAN Key 19.1.1). */
 export const metricWithUs = (amount, unit) => {
   const n = parseFloat(amount);
   if (!(n >= 0)) return "";
+  if (unit === "mL") return `${fmt1(n)} mL (${fmt1(n / TO_METRIC.floz)} fl oz)`;
   if (unit === "gal") return `${fmt1(n * TO_METRIC.gal)} L (${fmt1(n)} gal)`;
   if (unit === "lb") return `${fmt1(n * TO_METRIC.lb)} kg (${fmt1(n)} lb)`;
   if (unit === "kg") return `${fmt1(n)} kg (${fmt1(n / TO_METRIC.lb)} lb)`;
@@ -219,7 +220,7 @@ const count = (v) => {
 
 /**
  * The accessorial hazards of a vehicle, engine or piece of equipment, for Additional
- * Handling Information, in the form AFMAN 24-604 Key 19.7.1 asks for:
+ * Handling Information, in the form AFMAN 24-604 Key 19.8.1 asks for:
  *   "Diesel Fuel, Class 3, 38 L (10 gal); 2 ea. Batteries, Wet, Filled with Acid, Class 8"
  * d: { description, fuel, fuelType, fuelAmount, fuelUnit, battery, batteryCount, extinguishers, jerricans, jerricanL }
  */
@@ -228,10 +229,11 @@ export function handlingEntries(kind, d = {}) {
   const fk = fuelKind(kind);
   const fuel = FUEL_TYPES[d.fuelType];
   const battery = BATTERY_TYPES[d.battery || "none"];
+  // the fuel: drained and purged, drained to 500 mL or less, or how much is in it (Key 19.8.1.1, 19.8.1.6)
   if (fk && d.fuel === "purged") out.push("Drained and Purged");
   else if (fk && fuel) {
-    const q = metricWithUs(d.fuelAmount, d.fuelUnit || (fk === "gas" ? "kg" : "L"));
-    // "other": the user's name and class; no class = a non-hazardous fuel (Key 19.7.1.5)
+    const q = fk !== "gas" && d.fuel === "residual" ? "Drained to less than 500 mL" : metricWithUs(d.fuelAmount, d.fuelUnit || (fk === "gas" ? "kg" : "L"));
+    // "other": the user's name and class; no class = a non-hazardous fuel (Key 19.8.1.5)
     const name = fuel.other ? (d.fuelName || "").trim() || "Fuel" : fuel.psn;
     const cls = fuel.other ? (d.fuelClass || "").trim() : fuel.cls;
     out.push(`${name}${cls ? `, Class ${cls}` : ""}${q ? `, ${q}` : ""}`);
@@ -274,10 +276,11 @@ export function articleRules(item, pkg, { regKey, mode, chapter3 = false }) {
 
   if (battery === "unknown")
     warnings.push("Identify the battery before you certify: open “How do I tell which battery it has?” below, check the battery label, or the item's technical manual.");
-  if (fk && fuel !== "purged" && !(parseFloat(pkg.fuelAmount) >= 0))
+  // drained to 500 mL or less needs no amount: Key 19 says "Drained to less than 500 mL"
+  if (fk && fuel !== "purged" && !(fk !== "gas" && fuel === "residual") && !(parseFloat(pkg.fuelAmount) >= 0))
     warnings.push(
       regKey === "afman"
-        ? "Enter the amount of fuel in the tanks and system: it goes in Additional Handling Information (Key 19.7.1.1). For a drained item, enter your estimate of what's left."
+        ? "Enter the amount of fuel in the tanks and system: it goes in Additional Handling Information (Key 19.8.1.1). For a drained item, enter your estimate of what's left."
         : "Enter the amount of fuel in the tanks and system: it goes in Additional Handling Information on the declaration."
     );
 
@@ -540,7 +543,7 @@ function afmanRules({ kind, fk, fuel, battery, lithium, onPallet, step, warnings
     );
     if (battery === "nonSpillable")
       notes.push(
-        "Non-spillable battery: considered a dry battery and not subject to the other requirements (special provision A67) when no electrolyte will flow from a cracked case at 55 °C and it's securely fastened in its holder, protected against short circuits. Enter “Non-hazardous battery installed” in Additional Handling Information (Key 19.7.1.7)."
+        "Non-spillable battery: considered a dry battery and not subject to the other requirements (special provision A67) when no electrolyte will flow from a cracked case at 55 °C and it's securely fastened in its holder, protected against short circuits. Enter “Non-hazardous battery installed” in Additional Handling Information (Key 19.8.1.7)."
       );
     if (battery === "wet" || battery === "nonSpillable")
       notes.push("In a freight container, remove acid or alkali batteries and package them per A12.4; non-spillable gel batteries may stay in the holder, upright, cables disconnected and taped (A13.4.3.3).");
@@ -551,4 +554,74 @@ function afmanRules({ kind, fk, fuel, battery, lithium, onPallet, step, warnings
       kind === "battery" ? "A13.6.6" : "A13.4.3.7"
     );
   notes.push("Check the marking and labeling of the unpackaged item and the declaration entries against AFMAN 24-604 Attachments 14 and 15.");
+}
+
+// ---------- marking and labeling of vehicles, engines, equipment and machinery ----------
+
+/**
+ * The marks and labels a vehicle, engine, piece of equipment or machinery needs as prepared:
+ * { marks: [{ key, text, detail, cite }], labels: [{ key, code, text, cite }], notes: [], enclosed }.
+ *
+ * AFMAN 24-604: none unless packaged, crated or otherwise enclosed so it can't be readily
+ * identified (engines A14.3.15 / A15.1.7; vehicles A15.4.8.1; equipment and articles
+ * A3.1.16.4.3). Dangerous goods in machinery or apparatus are always marked (A14.4.8.3).
+ * 49 CFR: vehicles, engines and battery-powered equipment are excepted from marking,
+ * labeling and placarding (§ 173.220(h)); dangerous goods in machinery (§ 173.222) are not.
+ */
+// Why an article needs no marks or labels, quoted from the rule that says so.
+const EXEMPT = {
+  engineMarks: { text: "Engines and machinery UN3528, UN3529, and UN3530 do not require markings unless packaged, crated, or otherwise enclosed to prevent ready identification.", cite: "AFMAN 24-604, A14.3.15" },
+  engineLabels: { text: "Engines and machinery UN3528, UN3529, and UN3530 do not require labeling unless packaged, crated, or otherwise enclosed to prevent ready identification.", cite: "AFMAN 24-604, A15.1.7" },
+  vehicleLabels: { text: "Vehicles do not require a label unless packaged, crated, or otherwise enclosed to prevent ready identification.", cite: "AFMAN 24-604, A15.4.8.1" },
+  equipmentLabels: { text: "A label is not required for equipment or articles unless packaged, crated, or otherwise enclosed to prevent ready identification.", cite: "AFMAN 24-604, A3.1.16.4.3" },
+  cfrGround: { text: "Shipments made under § 173.220 are not subject to any other requirements of this subchapter for transportation by motor vehicle or rail car.", cite: "49 CFR 173.220(h)(1)" },
+  cfrAir: { text: "Shipments made under § 173.220 are not subject to subparts D, E, and F (marking, labeling and placarding) of part 172 for transportation by aircraft.", cite: "49 CFR 173.220(h)(2)" },
+};
+
+export function articleMarking(item, pkg = {}, { regKey = "afman", container, name, mode } = {}) {
+  const kind = articleKind(item);
+  const afman = regKey === "afman";
+  const enclosed = (container?.shape || "") === "box" || pkg.container === "crate";
+  const marks = [];
+  const labels = [];
+  const notes = [];
+  const cls = item.hazardClass;
+  const psn = { key: "psn", text: `${item.un} ${name || item.name}`, detail: "Proper shipping name and UN number." };
+  const label = (cite) => ({ key: `hazard-${cls}`, code: cls, primary: true, text: `Primary hazard label: ${cls}`, cite });
+  const engine = ["engineLiquid", "engineGas", "engineOther"].includes(kind);
+
+  if (kind === "machinery") {
+    marks.push({ ...psn, detail: "Proper shipping name and UN number, on the machinery, apparatus or its packaging.", cite: afman ? "AFMAN 24-604, A14.4.8.3" : "§ 172.301(a)" });
+    if (afman ? enclosed : true) labels.push(label(afman ? "AFMAN 24-604, A3.1.16.4.3" : "§§ 172.400, 172.402"));
+    const exempt = { marks: null, labels: afman && !enclosed ? EXEMPT.equipmentLabels : null };
+    notes.push(
+      afman
+        ? "Liquids that must stay in their intended orientation: Package Orientation (This Way Up) labels on two opposite vertical sides. Magnetized material in it: a Class 9 and a “Magnetized Material” label (A15.2.10)."
+        : "Liquids that must stay upright: orientation arrows on two opposite vertical sides (§ 172.312)."
+    );
+    return { marks, labels, notes, enclosed, exempt };
+  }
+
+  if (!afman) {
+    const rule = mode === "highway" || mode === "rail" ? EXEMPT.cfrGround : EXEMPT.cfrAir;
+    notes.push(
+      "Vehicles, engines and battery-powered equipment prepared under § 173.220 aren't subject to marking, labeling or placarding — by highway or rail nothing else applies, and by air shipping papers, emergency response information and the general packaging rules still do (§ 173.220(h))."
+    );
+    return { marks, labels, notes, enclosed, exempt: { marks: rule, labels: rule } };
+  }
+
+  if (!enclosed) {
+    if (!engine)
+      notes.push(
+        "Attachment 14 doesn't exempt vehicles from marking by name the way it does engines (A14.3.15): check your unit's practice before shipping it unmarked."
+      );
+    const exempt = engine
+      ? { marks: EXEMPT.engineMarks, labels: EXEMPT.engineLabels }
+      : { marks: null, labels: kind === "battery" ? EXEMPT.equipmentLabels : EXEMPT.vehicleLabels };
+    return { marks, labels, notes, enclosed, exempt };
+  }
+  marks.push({ ...psn, detail: "Proper shipping name and UN number on the crate, because the item can't be readily identified.", cite: engine ? "AFMAN 24-604, A14.3.15" : "AFMAN 24-604, Attachment 14" });
+  marks.push({ key: "address", text: "Shipper and consignee name and address", detail: "Name and address of the consignor (shipper) and consignee.", cite: "AFMAN 24-604, Attachment 14" });
+  labels.push(label(engine ? "AFMAN 24-604, A15.1.7" : "AFMAN 24-604, A15.4.8.1"));
+  return { marks, labels, notes, enclosed, exempt: { marks: null, labels: null } };
 }

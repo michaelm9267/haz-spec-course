@@ -60,7 +60,7 @@ export const BatteryHelp = ({ open }) => (
 
 /**
  * Fuel, batteries and other accessorial hazards of a vehicle, engine or equipment.
- * They build Additional Handling Information (AFMAN 24-604 Key 19.7.1).
+ * They build Additional Handling Information (AFMAN 24-604 Key 19.8.1).
  */
 const ArticleDetails = ({ value, onChange, kind, showFuelLevel = false, fuelLevels }) => {
   const d = value || {};
@@ -109,11 +109,12 @@ const ArticleDetails = ({ value, onChange, kind, showFuelLevel = false, fuelLeve
               </Field>
             </>
           )}
+          {!(fk !== "gas" && (d.fuel || "residual") === "residual" && showFuelLevel) && (
           <Field label="Amount of fuel" hint="In the tanks and system. Drained? Enter your estimate of what's left.">
             <div className="pkg-qty">
               <input type="number" min="0" step="any" inputMode="decimal" value={d.fuelAmount || ""} onChange={set("fuelAmount")} aria-label="Amount of fuel" />
               <select value={d.fuelUnit || (fk === "gas" ? "kg" : "L")} onChange={set("fuelUnit")} aria-label="Fuel unit">
-                {(fk === "gas" ? ["kg", "lb"] : ["L", "gal"]).map((u) => (
+                {(fk === "gas" ? ["kg", "lb"] : ["mL", "L", "gal"]).map((u) => (
                   <option key={u} value={u}>
                     {u}
                   </option>
@@ -121,6 +122,7 @@ const ArticleDetails = ({ value, onChange, kind, showFuelLevel = false, fuelLeve
               </select>
             </div>
           </Field>
+          )}
         </>
       )}
       <Field label="Battery type" hint={battery === "unknown" ? "Open the guide below to work it out." : BATTERY_TYPES[battery]?.lookFor ? "Should look like this:" : undefined}>

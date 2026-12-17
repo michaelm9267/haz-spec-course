@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { loadDraft, saveDraft } from "./ShippersDeclaration";
 import { useRegulation } from "../regulations/RegulationContext";
 import ItemPicker from "./ItemPicker";
-import PackageDrawing, { calloutNumbers } from "./PackageDrawing";
+import PackageDrawing, { ArticleDrawing, calloutNumbers } from "./PackageDrawing";
 import { technicalNameRequired, UNITS } from "../utils/declaration";
 import {
   CONTAINERS,
@@ -38,6 +38,7 @@ import { useChapter3 } from "../utils/chapter3";
 import "../Styles/calculators.css";
 import "../Styles/declaration.css";
 import "../Styles/packaging.css";
+import PsnChoice from "./PsnChoice";
 
 const STORE = (key) => `hazref.packaging.${key}`;
 const PKG_UNITS = Object.keys(UNITS).filter((u) => u !== "kg G");
@@ -356,12 +357,72 @@ const LI_STATUS = {
 };
 
 /** The preparation rules for an article, in place of the package drawing. */
-const ArticlePanel = ({ plan, kind }) => (
+const ARTICLE_CAPTION = {
+  box: "In a crate: markings and labels on the outside of the crate.",
+  pallet: "Secured on a pallet or skid.",
+  article: "Shipped unpackaged.",
+};
+
+/** Why nothing is required, quoting the rule, so the user can check it. */
+const Exemption = ({ rule, what }) =>
+  rule ? (
+    <div className="pkg-none pkg-exempt">
+      <p>
+        <strong>No {what} required as prepared.</strong>
+      </p>
+      <blockquote>
+        “{rule.text}” <Cite>{rule.cite}</Cite>
+      </blockquote>
+    </div>
+  ) : (
+    <p className="pkg-none">No {what} required as prepared — see “Also check” below.</p>
+  );
+
+const ArticlePanel = ({ plan, kind, item }) => {
+  const num = calloutNumbers(plan);
+  const where = plan.container?.shape === "box" ? "box" : plan.container?.declarationType === "On a pallet" ? "pallet" : "article";
+  return (
   <div className="pkg-article">
     <p className="pkg-article-kind">
       <strong>{ARTICLE_LABELS[kind]}</strong>
       {plan.article.nonRegulated && <span className="badge pkg-article-free">Not regulated as prepared</span>}
     </p>
+    <div className="pkg-body">
+      <figure className="pkg-figure">
+        <ArticleDrawing plan={plan} kind={kind} item={item} />
+        <figcaption>
+          {ARTICLE_CAPTION[where]} Numbers match the lists. Illustration only — not to scale.
+        </figcaption>
+      </figure>
+      <div className="pkg-lists">
+        <h3>Marking</h3>
+        {plan.marks.length ? (
+          <ol className="pkg-numbered">
+            {plan.marks.map((m) => (
+              <li key={m.key} value={num[m.key]}>
+                <strong>{m.text}</strong>
+                <br />
+                {m.detail} <Cite>{m.cite}</Cite>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <Exemption rule={plan.exempt?.marks} what="markings" />
+        )}
+        <h3>Labels</h3>
+        {plan.labels.length ? (
+          <ol className="pkg-numbered">
+            {plan.labels.map((l) => (
+              <li key={l.key} value={num[l.key]}>
+                <strong>{l.text}</strong> <Cite>{l.cite}</Cite>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <Exemption rule={plan.exempt?.labels} what="hazard labels" />
+        )}
+      </div>
+    </div>
     <h3>How to prepare it</h3>
     <ol>
       {plan.packaging.map((p) => (
@@ -381,7 +442,8 @@ const ArticlePanel = ({ plan, kind }) => (
       </>
     )}
   </div>
-);
+  );
+};
 
 const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRemove }) => {
   const plan = packagingPlan(item, pkg, { regKey, mode, fedex, chapter3 });
@@ -563,6 +625,7 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
             />
           </Field>
         )}
+        <PsnChoice item={item} value={pkg.psn} regKey={regKey} onChange={(psn) => onChange({ ...pkg, psn })} />
         {technicalNameRequired(item, regKey) && (
           <Field label="Technical name" hint="Required for this entry.">
             <input value={pkg.technicalName} onChange={set("technicalName")} />
@@ -634,7 +697,7 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
             </p>
           )}
           {isArticle ? (
-            <ArticlePanel plan={plan} kind={kind} />
+            <ArticlePanel plan={plan} kind={kind} item={item} />
           ) : (
           <div className="pkg-body">
             <figure className="pkg-figure">

@@ -88,12 +88,12 @@ describe("gas bottle conversion tab", () => {
   const openTab = async () => {
     window.location.hash = "#/calculators?calc=bottle";
     render(<App />);
-    return screen.findByRole("tab", { name: "Gas bottle conversion", selected: true });
+    return screen.findByRole("heading", { name: "Gas bottle conversion" });
   };
 
   test("defaults show the workbook result; inline errors and Reset", async () => {
     await openTab();
-    const panel = screen.getByRole("tabpanel");
+    const panel = screen.getByRole("region", { name: "Gas bottle conversion" });
     expect(within(panel).getByLabelText("Gas")).toHaveValue("Oxygen");
     expect(within(panel).getByText("1.103", { selector: "output" })).toBeInTheDocument();
     expect(within(panel).getByText("0.2011 kg")).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe("gas bottle conversion tab", () => {
 
   test("kPa input gives the same result as the PSI equivalent", async () => {
     await openTab();
-    const panel = screen.getByRole("tabpanel");
+    const panel = screen.getByRole("region", { name: "Gas bottle conversion" });
     fireEvent.change(within(panel).getByLabelText("Pressure unit"), { target: { value: "kpa" } });
     fireEvent.change(within(panel).getByLabelText("Pressure"), { target: { value: String(1410 * BOTTLE_CONSTANTS.kpaPerPsi) } });
     expect(within(panel).getByText("0.2011 kg")).toBeInTheDocument();

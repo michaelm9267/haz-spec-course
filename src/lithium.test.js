@@ -187,15 +187,15 @@ describe("calculator tabs", () => {
   const App = require("./App").default;
   const { loadRegulation } = require("./regulations/RegulationContext");
 
-  test("one calculator per tab; ?calc=lithium opens the lithium tab; switching tabs", async () => {
+  test("one calculator at a time; ?calc=lithium opens the lithium one; switching with the dropdown", async () => {
     window.location.hash = "#/calculators?calc=lithium";
     render(<App />);
     await act(() => loadRegulation("afman"));
-    expect(screen.getByRole("tab", { name: "Lithium battery content" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("combobox", { name: "Calculator" })).toHaveDisplayValue("Lithium battery content");
     expect(screen.getByRole("heading", { name: "Lithium battery content" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Compressed gas cylinder contents" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Gas cylinder contents" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Calculator" }), { target: { value: "cylinder" } });
     expect(screen.getByRole("heading", { name: "Compressed gas cylinder contents" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Lithium battery content" })).toBeNull();
     expect(window.location.hash).not.toMatch(/calc=/);
@@ -257,7 +257,7 @@ describe("how many cells", () => {
     expect(screen.getByText(/14.4 V ÷ 3.6 V per cell = 4.00 → 4 cells in series/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Use 8 cells in the lithium content calculator" }));
-    expect(screen.getByRole("tab", { name: "Lithium battery content" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("combobox", { name: "Calculator" })).toHaveDisplayValue("Lithium battery content");
     expect(screen.getByLabelText(/^Cells in the battery/)).toHaveValue(8);
   });
 });
