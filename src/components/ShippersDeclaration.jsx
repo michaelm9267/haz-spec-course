@@ -5,6 +5,8 @@ import { declarationBaseName, declarationFileName, declarationFromXml, declarati
 import ItemPicker from "./ItemPicker";
 import DodaacPicker from "./DodaacPicker";
 import HomeStation from "./HomeStation";
+import SavedDeclarations, { useSavedDeclarations } from "./SavedDeclarations";
+import { SYNCED_EVENT } from "../utils/account";
 import { formatAddress } from "../utils/dodaac";
 import DafForm7507 from "./DafForm7507";
 import { EMERGENCY_NUMBERS, emergencyContacts, ergFor, ergText, intlEmergencyContact, loadErg } from "../utils/erg";
@@ -107,20 +109,22 @@ const readText = (file) =>
 
 const STORAGE_KEY = (reg) => `hazref.declaration.${reg}`;
 
+/** A stored declaration made ready for the form: missing fields filled, old wording updated. */
+export const prepareDraft = (reg, saved) => {
+  if (!saved || !Array.isArray(saved.lines)) return blankDeclaration(reg);
+  // saved drafts keep what was entered; empty shipper fields get the defaults
+  const decl = withShipperDefaults({ ...blankDeclaration(reg), ...saved }, reg);
+  // Drafts saved with the old DD Form 1387-2 wording get the DAF Form 7507 certification.
+  if (reg === "afman" && OLD_AFMAN_CERTIFICATION.test(decl.certification)) decl.certification = CERTIFICATIONS.afman;
+  return decl;
+};
+
 export const loadDraft = (reg) => {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY(reg)));
-    if (saved && Array.isArray(saved.lines)) {
-      // saved drafts keep what was entered; empty shipper fields get the defaults
-      const decl = withShipperDefaults({ ...blankDeclaration(reg), ...saved }, reg);
-      // Drafts saved with the old DD Form 1387-2 wording get the DAF Form 7507 certification.
-      if (reg === "afman" && OLD_AFMAN_CERTIFICATION.test(decl.certification)) decl.certification = CERTIFICATIONS.afman;
-      return decl;
-    }
+    return prepareDraft(reg, JSON.parse(localStorage.getItem(STORAGE_KEY(reg))));
   } catch {
-    // no saved draft
+    return blankDeclaration(reg); // no saved draft
   }
-  return blankDeclaration(reg);
 };
 
 export const saveDraft = (reg, decl) => {
@@ -434,6 +438,24 @@ const ShippersDeclaration = () => {
   const setDecl = (d) => setDraft({ reg: key, decl: d });
   useEffect(() => saveDraft(draft.reg, draft.decl), [draft]);
 
+  // signed in: another device's changes to this draft or the home station arrive by sync
+  useEffect(() => {
+    const onSync = (e) => {
+      const keys = e.detail?.keys || [];
+      if (keys.includes(STORAGE_KEY(key))) {
+        setDraft({ reg: key, decl: loadDraft(key) });
+        setGenerated(null);
+      }
+      if (keys.includes("hazref.homeShipper")) setHome(loadHomeShipper());
+    };
+    window.addEventListener(SYNCED_EVENT, onSync);
+    return () => window.removeEventListener(SYNCED_EVENT, onSync);
+  }, [key]);
+
+  // My declarations (saved by name)
+  const [library, setLibrary] = useState(false);
+  const savedCount = useSavedDeclarations().length;
+
   // Emergency phone and agency follow the materials (ERG DoD numbers) while left blank.
   const auto = useMemo(
     () => (data ? emergencyContacts(decl.lines.map((l) => data.items[l.id]).filter(Boolean)) : { phone: "", contact: "" }),
@@ -556,21 +578,30 @@ const ShippersDeclaration = () => {
       if (file.size > 2 * 1024 * 1024) throw new DeclarationFileError("That file is too large to be a declaration.");
       const opened = await declarationFromXml(await readText(file), (reg) => loadRegulation(reg).then((d) => d.items));
       // the draft the file replaces: this one, or the other regulation's
-      const old = opened.regKey === key ? decl : loadDraft(opened.regKey);
-      const hasWork = old.lines.length > 0 || String(old.consignee || "").trim() || String(old.reference || "").trim();
-      if (hasWork && !window.confirm(`Open “${file.name}”? It replaces your current ${REGULATION_NAMES[opened.regKey]} draft.`)) return;
-      if (opened.regKey === key) {
-        setDecl(opened.decl);
-      } else {
-        // the file belongs to another regulation: make it that regulation's draft and switch to it
-        saveDraft(opened.regKey, opened.decl);
-        switchTo(opened.regKey);
-      }
-      setGenerated(null);
+      if (!openDeclaration(opened.regKey, opened.decl, file.name)) return;
       setFileResult({ name: file.name, regKey: opened.regKey, switched: opened.regKey !== key, notes: opened.notes });
     } catch (err) {
       setFileResult({ name: file.name, error: err instanceof DeclarationFileError ? err.message : "Couldn't read that file." });
     }
+  };
+  /** Puts a declaration into its regulation's draft (asking before replacing work there). */
+  const openDeclaration = (regKey, opened, label) => {
+    const old = regKey === key ? decl : loadDraft(regKey);
+    const hasWork = old.lines.length > 0 || String(old.consignee || "").trim() || String(old.reference || "").trim();
+    if (hasWork && !window.confirm(`Open “${label}”? It replaces your current ${REGULATION_NAMES[regKey]} draft.`)) return false;
+    if (regKey === key) setDecl(opened);
+    else {
+      // it belongs to another regulation: make it that regulation's draft and switch to it
+      saveDraft(regKey, opened);
+      switchTo(regKey);
+    }
+    setGenerated(null);
+    return true;
+  };
+  const openSaved = (entry) => {
+    if (!openDeclaration(entry.reg, prepareDraft(entry.reg, entry.decl), entry.name)) return;
+    setLibrary(false);
+    setFileResult({ name: entry.name, regKey: entry.reg, switched: entry.reg !== key, notes: [], saved: true });
   };
   const reset = () => {
     if (window.confirm("Clear the whole form?")) {
@@ -613,6 +644,13 @@ const ShippersDeclaration = () => {
               XML
             </button>
           </div>
+          <div className="decl-toolbar-group decl-library">
+            <button type="button" className="decl-tool" onClick={() => setLibrary(true)} title="Save this form by name, or open one you saved">
+              <Icon d="M6 3h12v18l-6-4-6 4z" />
+              My declarations{savedCount > 0 && <span className="decl-count">{savedCount}</span>}
+            </button>
+          </div>
+          {library && <SavedDeclarations regKey={key} decl={decl} onOpen={openSaved} onClose={() => setLibrary(false)} />}
           <input ref={fileInput} type="file" accept=".html,.htm,.xml,text/html,application/xml,text/xml" hidden onChange={openFile} />
           <button type="button" className="decl-tool decl-tool-danger" onClick={reset} aria-label="Clear form" title="Clear form: start a blank one">
             <Icon d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />

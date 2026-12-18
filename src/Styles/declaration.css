@@ -101,12 +101,20 @@
 @media (max-width: 600px) {
   .decl-toolbar {
     width: 100%;
+    flex-wrap: wrap;
     gap: 8px;
   }
+
 
   .decl-toolbar-group {
     flex: 1;
     min-width: 0;
+  }
+
+  /* My declarations gets its own row under the file buttons */
+  .decl-toolbar-group.decl-library {
+    order: 3;
+    flex: 1 1 100%;
   }
 
   .decl-toolbar-group .decl-tool {

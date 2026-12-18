@@ -1,12 +1,34 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SearchResults from "./SearchResults";
+import ShareDialog from "./ShareDialog";
 import { REGULATIONS, useRegulation } from "../regulations/RegulationContext";
 import { courseAvailable } from "../utils/courseAvailability";
 import { searchList, searchTitle } from "../utils/wildcard";
 import { ITEM_SCOPES, itemFields } from "../utils/searchScopes";
 import { paginate } from "../utils/paging";
 import "../Styles/header.css";
+import "../Styles/settings.css";
+
+const GearIcon = () => (
+  <svg className="inline-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="2" />
+    <path
+      d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const QrIcon = () => (
+  <svg className="inline-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z" fill="none" stroke="currentColor" strokeWidth="2" />
+    <path d="M6 6h1v1H6zM17 6h1v1h-1zM6 17h1v1H6zM14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3" fill="none" stroke="currentColor" strokeWidth="2" />
+  </svg>
+);
 
 // Wildcards work here too (utils/wildcard.js); prefix matches rank first.
 // every match; the dropdown shows them a page at a time (utils/paging.js)
@@ -43,7 +65,11 @@ const Header = () => {
   const location = useLocation();
   // phone-width menu (the nav links collapse behind a button)
   const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => setMenuOpen(false), [location.pathname]);
+  const [sharing, setSharing] = useState(false);
+  useEffect(() => {
+    setMenuOpen(false);
+    setSharing(false);
+  }, [location.pathname]);
 
   const matches = useMemo(() => (items ? search(items, query) : []), [items, query]);
   const [page, setPage] = useState(1);
@@ -130,6 +156,11 @@ const Header = () => {
           />
         )}
       </div>
+      <button type="button" className="header-share" onClick={() => setSharing(true)} title="Share HazRef: QR code and link" aria-label="Share HazRef">
+        <QrIcon />
+        <span className="header-share-label">Share</span>
+      </button>
+      {sharing && <ShareDialog onClose={() => setSharing(false)} />}
       <button
         type="button"
         className="menu-toggle"
@@ -176,6 +207,12 @@ const Header = () => {
                 Course
               </span>
             )}
+          </li>
+          <li>
+            <NavLink to="/settings" className="nav-settings" title="Settings" aria-label="Settings">
+              <GearIcon />
+              <span className="nav-settings-label">Settings</span>
+            </NavLink>
           </li>
         </ul>
       </nav>

@@ -4,6 +4,16 @@
 // learn more: https://github.com/testing-library/jest-dom
 import '@testing-library/jest-dom';
 
+// Web Crypto and text encoding, which browsers have but this test DOM (jsdom) lacks: the account
+// encryption (src/utils/accountCrypto.js) uses them.
+{
+  const { webcrypto } = require("crypto");
+  const util = require("util");
+  if (!globalThis.crypto || !globalThis.crypto.subtle) Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+  if (typeof globalThis.TextEncoder === "undefined") globalThis.TextEncoder = util.TextEncoder;
+  if (typeof globalThis.TextDecoder === "undefined") globalThis.TextDecoder = util.TextDecoder;
+}
+
 // Static files from public/ for code that fetches them (the 49 CFR section pages). Tests that
 // need other responses replace global.fetch themselves.
 const staticFetch = async (url) => {

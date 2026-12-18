@@ -150,8 +150,83 @@
   display: none;
 }
 
-/* the full nav plus a usable search box needs ~1360px; below that the nav collapses behind the menu button */
-@media (max-width: 1360px) {
+.header-share {
+  order: 1; /* after the nav on wide screens */
+}
+
+/* Laptops: the full nav doesn't fit beside a usable search box (it needs ~1900px), so it gets
+   its own row under the brand, regulation switch and search, instead of the menu button. */
+@media (min-width: 1180px) and (max-width: 1899px) {
+  .header {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-bottom: 6px;
+  }
+
+  .search-bar {
+    order: 1;
+  }
+
+  .header-share {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .header nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .header nav ul {
+    flex-wrap: wrap;
+  }
+
+  .header nav a,
+  .header nav .nav-disabled {
+    white-space: nowrap;
+  }
+}
+
+/* One-row header: Settings and Share are icons, to leave the search box room. */
+@media (min-width: 1900px) {
+  .header nav a.nav-settings {
+    display: flex;
+    align-items: center;
+    padding: 8px 10px;
+  }
+
+  .nav-settings-label,
+  .header-share .header-share-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .header-share {
+    width: 40px;
+    padding: 0;
+  }
+}
+
+@media (min-width: 1180px) and (max-width: 1899px) {
+  .header nav a.nav-settings {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.nav-settings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* below 1180px the nav collapses behind the menu button */
+@media (max-width: 1179px) {
   .header {
     flex-wrap: wrap;
     gap: 8px;
@@ -162,16 +237,21 @@
     font-size: 1.15rem;
   }
 
-  .reg-switch button {
+  .header .reg-switch button {
     padding: 6px 9px;
     font-size: 0.85rem;
+  }
+
+  .header-share {
+    order: 0;
+    height: 44px;
+    margin-left: auto;
   }
 
   .menu-toggle {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-left: auto;
     justify-content: center;
     width: 44px;
     height: 44px;
@@ -212,6 +292,18 @@
   }
 }
 
+/* phones: HazRef, Share and the menu on the first row; the regulation switch gets a row of its own */
+@media (max-width: 560px) {
+  .header .reg-switch {
+    order: 2;
+    flex-basis: 100%;
+  }
+
+  .header .reg-switch button {
+    flex: 1;
+  }
+}
+
 @media (max-width: 700px) {
   .search-bar input {
     font-size: 16px; /* 16px stops iOS zooming in on focus */
@@ -228,12 +320,17 @@
     font-size: 1rem;
   }
 
-  .menu-toggle {
+  .menu-toggle,
+  .header-share {
     width: 40px;
     height: 40px;
   }
 
-  .reg-switch button {
+  .header-share {
+    padding: 0;
+  }
+
+  .header .reg-switch button {
     padding: 6px 6px;
     font-size: 0.8rem;
   }
