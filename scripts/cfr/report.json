@@ -1,6 +1,6 @@
 {
-  "date": "2026-11-30",
-  "retrieved": "2026-12-02T06:30:55+00:00",
+  "date": "2026-12-16",
+  "retrieved": "2026-12-18T16:50:07+00:00",
   "validation": "passed with warnings",
   "checks": [
     {
@@ -49,14 +49,24 @@
       "detail": "173.144, 173.389, 178.356-2, 178.358-2, 178.358-5"
     },
     {
-      "check": "Appendix A Table 1 (hazardous substances) parsed",
+      "check": "40 CFR 302.4 Table 302.4 (hazardous substances) parsed",
       "status": "pass",
-      "detail": "1351 substances"
+      "detail": "1340 substances"
     },
     {
-      "check": "Appendix A Table 2 (radionuclides) parsed",
+      "check": "40 CFR 302.4 Appendix B (radionuclides) parsed",
       "status": "pass",
-      "detail": "765 radionuclides"
+      "detail": "758 radionuclides"
+    },
+    {
+      "check": "40 CFR 302.4: entries without a numeric RQ left out of the list (broad classes, headings)",
+      "status": "pass",
+      "detail": "50: ANTIMONY AND COMPOUNDS (**); Antimony Compounds (**); ARSENIC AND COMPOUNDS (**); Arsenic Compounds (inorganic including a (**); BERYLLIUM AND COMPOUNDS (**); Beryllium compounds (**); CADMIUM AND COMPOUNDS (**); Cadmium compounds (**); CHLORINATED BENZENES (**); CHLORINATED ETHANES (**); CHLORINATED NAPHTHALENE (**); CHLORINATED PHENOLS (**)"
+    },
+    {
+      "check": "40 CFR 302.4 Appendix B: radionuclide names have no footnote marks left",
+      "status": "pass",
+      "detail": ""
     },
     {
       "check": "Appendix B (marine pollutants) parsed",
@@ -72,25 +82,25 @@
   "counts": {
     "sections": 1248,
     "paragraphs": 14121,
-    "section_tables": 224,
+    "section_tables": 222,
     "footnotes": 3,
     "hmt": 3686,
     "special_provisions": 427,
     "hmt_special_provisions": 11116,
     "packaging_refs": 11058,
-    "hazardous_substances": 1351,
-    "radionuclides": 765,
+    "hazardous_substances": 1340,
+    "radionuclides": 758,
     "marine_pollutants": 554,
     "label_substitution": 22,
-    "cross_refs": 5222,
-    "section_versions": 3126,
+    "cross_refs": 5217,
+    "section_versions": 3129,
     "fr_rules": 187,
-    "validation": 13
+    "validation": 15
   },
-  "database_bytes": 24997888,
+  "database_bytes": 24780800,
   "changes": {
     "from": "2026-11-30",
-    "to": "2026-11-30",
+    "to": "2026-12-16",
     "hmt": {
       "added": 0,
       "removed": 0,
@@ -102,14 +112,14 @@
       "changed": 0
     },
     "hazardous_substances": {
-      "added": 0,
-      "removed": 0,
-      "changed": 0
+      "added": 113,
+      "removed": 125,
+      "changed": 27
     },
     "sections": {
       "added": 0,
       "removed": 0,
-      "changed": 0
+      "changed": 3
     }
   },
   "dropped_rows": [
