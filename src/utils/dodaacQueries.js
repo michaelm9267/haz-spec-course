@@ -592,20 +592,6 @@ function* pageGen(text, page = 1, opts = {}) {
   return { ...info, rows };
 }
 
-/**
- * The query generators by name, for runAsync (the Worker) and for callers that pick a query
- * by name (utils/dodaacSource.js). Arguments after the first are the query's own.
- */
-export const DODAAC_QUERIES = {
-  lookup: lookupGen,
-  search: searchGen,
-  count: countGen,
-  popular: popularGen,
-  inZip: inZipGen,
-  nearby: nearbyGen,
-  page: pageGen,
-};
-
 const int = (v, min, max, fallback) => {
   if (v === undefined || v === null || v === "") return fallback;
   const n = Number(v);

@@ -23,13 +23,15 @@ const setup = (data, un, container, regKey) => {
 describe("articleMarking", () => {
   test("AFMAN: an unpackaged engine needs no marks or labels (A14.3.15, A15.1.7)", () => {
     const { plan } = setup(A, "UN3528", "unpacked", "afman");
-    expect(plan.marks).toEqual([]);
+    // only the DoD identification and address marking (MIL-STD-129R 5.3.2.6), no hazmat marks
+    expect(plan.marks.map((m) => m.key)).toEqual(["address", "ident"]);
+    expect(plan.marks[0].cite).toBe("MIL-STD-129R, 5.2.2, 5.3.2.6");
     expect(plan.labels).toEqual([]);
   });
 
   test("AFMAN: a crated vehicle is marked and labeled on the crate", () => {
     const { plan } = setup(A, "UN3166", "crate", "afman");
-    expect(plan.marks.map((m) => m.key)).toEqual(["psn", "address"]);
+    expect(plan.marks.map((m) => m.key)).toEqual(["psn", "address", "ident"]);
     expect(plan.labels.map((l) => l.code)).toEqual(["9"]);
   });
 
@@ -39,7 +41,9 @@ describe("articleMarking", () => {
   });
 
   test("AFMAN: machinery is always marked, labeled only when enclosed", () => {
-    expect(setup(A, "UN3363", "unpacked", "afman").plan).toMatchObject({ marks: [{ key: "psn" }], labels: [] });
+    const loose = setup(A, "UN3363", "unpacked", "afman").plan;
+    expect(loose.marks.map((m) => m.key)).toEqual(["psn", "address", "ident"]);
+    expect(loose.labels).toEqual([]);
     expect(setup(A, "UN3363", "crate", "afman").plan.labels).toHaveLength(1);
   });
 
@@ -66,15 +70,18 @@ describe("ArticleDrawing", () => {
     const { container } = render(<ArticleDrawing plan={plan} kind={kind} item={item} />);
     expect(screen.getByRole("img", { name: /UN3166/ })).toBeInTheDocument();
     expect(screen.getByText(/Strong, rigid outer packaging/)).toBeInTheDocument();
-    expect(screen.getByText(/Shipper and consignee/)).toBeInTheDocument();
+    expect(screen.getByText("Military shipping label (MSL)")).toBeInTheDocument();
     // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
-    expect([...container.querySelectorAll(".pkg-callout")].map((c) => c.textContent)).toEqual(["1", "2", "3"]);
+    expect([...container.querySelectorAll(".pkg-callout")].map((c) => c.textContent)).toEqual(["1", "2", "3", "4"]);
   });
 
   test("says so when nothing is required", () => {
     const { item, kind, plan } = setup(A, "UN3171", "pallet", "afman");
     render(<ArticleDrawing plan={plan} kind={kind} item={item} />);
-    expect(screen.getByText("No marks or labels required as prepared")).toBeInTheDocument();
+    expect(screen.getByText("No hazmat marks or labels required as prepared")).toBeInTheDocument();
+    // MIL-STD-129R 5.3.2.9: the MSL and identification label still go on the vehicle
+    expect(screen.getByText(/Marking board: military shipping label/)).toBeInTheDocument();
+    expect(plan.marks.find((m) => m.key === "address").cite).toBe("MIL-STD-129R, 5.2.2, 5.3.2.9");
     expect(screen.getByText("Pallet or skid")).toBeInTheDocument();
   });
 });

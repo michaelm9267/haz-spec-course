@@ -11,6 +11,7 @@
 // IATA: the IATA packing instructions for these entries (PI 950–952, 962) are licensed data,
 //         so the 49 CFR aircraft rules are shown as the reference.
 
+import { MSL_MARK, identMark } from "./milstd129";
 import { POWER_NAMES, findAsset, usualEntry } from "../data-file/assets";
 
 const KINDS = {
@@ -130,7 +131,6 @@ export const BATTERY_TYPES = {
   },
   unknown: { label: "Not sure" },
 };
-export const BATTERY_OPTIONS = Object.fromEntries(Object.entries(BATTERY_TYPES).map(([k, v]) => [k, v.label]));
 
 // ---------- fuel ----------
 // psn / cls as in the 49 CFR § 172.101 table (AFMAN uses the same names), e.g.
@@ -167,7 +167,6 @@ export const FUEL_TYPES = {
   // anything else
   other: { group: "Other", label: "Other — enter the name and class", other: true },
 };
-export const FUEL_UNITS = { L: "L", gal: "gal", kg: "kg", lb: "lb" };
 
 const POWER_FUEL = { D: "diesel", G: "gasoline", J: "jp8", P: "propane" };
 /** Fuel to assume for a picked asset or an entry. */
@@ -578,6 +577,36 @@ const EXEMPT = {
   cfrAir: { text: "Shipments made under § 173.220 are not subject to subparts D, E, and F (marking, labeling and placarding) of part 172 for transportation by aircraft.", cite: "49 CFR 173.220(h)(2)" },
 };
 
+/**
+ * The DoD identification and address marking (MIL-STD-129R) for a vehicle, piece of equipment
+ * or machinery: on the crate when it's enclosed (5.3.2.1), otherwise on a marking board or labels
+ * on the item (5.3.2.6 equipment, 5.3.2.9 vehicles).
+ */
+function dodArticleMarks(kind, enclosed) {
+  if (enclosed) return [MSL_MARK, identMark("crate", "MIL-STD-129R, 5.1.2, 5.3.2.1")];
+  if (kind?.startsWith("vehicle") || kind === "battery")
+    return [
+      {
+        ...MSL_MARK,
+        detail:
+          "Address marking (MSL) and the identification label on a marking board secured on the front of the vehicle, or labels taped to its surface (ASTM D5486 type I class 2 tape) at the rear or on the right side near the rear, 4 to 6 ft high where possible. Within CONUS, driveaway, truckaway, railaway and towaway shipments need no address marking; unit moves follow DTR 4500.9-R.",
+        cite: "MIL-STD-129R, 5.2.2, 5.3.2.9",
+      },
+      {
+        ...identMark("marking board or label", "MIL-STD-129R, 5.1.2, 5.3.2.9"),
+        detail: "Identification label (NSN, nomenclature, quantity, WT …) with the MSL; not required on unpacked vehicles shipped within CONUS.",
+      },
+    ];
+  return [
+    {
+      ...MSL_MARK,
+      detail: "Address marking (MSL) on the marking board, or a label taped to the equipment's surface with ASTM D5486 type I class 2 tape extending past its edges.",
+      cite: "MIL-STD-129R, 5.2.2, 5.3.2.6",
+    },
+    identMark("marking board/panel at the most suitable location, or a label on the equipment's surface", "MIL-STD-129R, 5.1.2, 5.3.2.6"),
+  ];
+}
+
 export function articleMarking(item, pkg = {}, { regKey = "afman", container, name, mode } = {}) {
   const kind = articleKind(item);
   const afman = regKey === "afman";
@@ -592,6 +621,7 @@ export function articleMarking(item, pkg = {}, { regKey = "afman", container, na
 
   if (kind === "machinery") {
     marks.push({ ...psn, detail: "Proper shipping name and UN number, on the machinery, apparatus or its packaging.", cite: afman ? "AFMAN 24-604, A14.4.8.3" : "§ 172.301(a)" });
+    if (afman) marks.push(...dodArticleMarks(kind, enclosed));
     if (afman ? enclosed : true) labels.push(label(afman ? "AFMAN 24-604, A3.1.16.4.3" : "§§ 172.400, 172.402"));
     const exempt = { marks: null, labels: afman && !enclosed ? EXEMPT.equipmentLabels : null };
     notes.push(
@@ -618,10 +648,12 @@ export function articleMarking(item, pkg = {}, { regKey = "afman", container, na
     const exempt = engine
       ? { marks: EXEMPT.engineMarks, labels: EXEMPT.engineLabels }
       : { marks: null, labels: kind === "battery" ? EXEMPT.equipmentLabels : EXEMPT.vehicleLabels };
+    // the hazmat exemption doesn't reach the DoD identification and address marking
+    marks.push(...dodArticleMarks(kind, false));
     return { marks, labels, notes, enclosed, exempt };
   }
   marks.push({ ...psn, detail: "Proper shipping name and UN number on the crate, because the item can't be readily identified.", cite: engine ? "AFMAN 24-604, A14.3.15" : "AFMAN 24-604, Attachment 14" });
-  marks.push({ key: "address", text: "Shipper and consignee name and address", detail: "Name and address of the consignor (shipper) and consignee.", cite: "AFMAN 24-604, Attachment 14" });
+  marks.push(...dodArticleMarks(kind, true));
   labels.push(label(engine ? "AFMAN 24-604, A15.1.7" : "AFMAN 24-604, A15.4.8.1"));
   return { marks, labels, notes, enclosed, exempt: { marks: null, labels: null } };
 }

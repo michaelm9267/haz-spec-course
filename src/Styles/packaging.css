@@ -362,3 +362,31 @@
 .pkg-li-status.li-damaged {
   border-left-color: var(--danger-text);
 }
+
+/* ---------- freight container (ISU …) ---------- */
+.pkg-freight {
+  border-top: 4px solid #6f7b69;
+}
+
+.pkg-access {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.pkg-access th {
+  text-align: left;
+  width: 40%;
+  font-weight: 600;
+}
+
+.pkg-access .access-ok strong {
+  color: #1f5c33;
+}
+
+.pkg-access .access-conditional strong {
+  color: #8a5a00;
+}
+
+.pkg-access .access-no strong {
+  color: var(--danger-text, #b00020);
+}

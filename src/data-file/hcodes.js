@@ -91,4 +91,3 @@ export const H_CODES = {
   H420: [E, "Harms public health and the environment by destroying ozone in the upper atmosphere", "Damages the ozone layer."],
 };
 
-export const H_GROUPS = { physical: "Physical hazards (fire, explosion, reactivity)", health: "Health hazards", environment: "Environmental hazards" };

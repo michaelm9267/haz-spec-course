@@ -18,12 +18,46 @@ const find = (data, un, pg) => data.items.find((i) => i.un === un && (!pg || i.p
 const pkg = (item, o = {}) => ({ ...newPackage(item), ...o });
 const keys = (list) => list.map((x) => x.key);
 
+describe("MIL-STD-129R on AFMAN (military) shipments", () => {
+  test("flash point marking: entered value, °F by default or °C, and none above 60 °C (5.13.7)", () => {
+    const item = find(afman, "UN1090");
+    const at = (o) => packagingPlan(item, pkg(item, { innerQty: "1", inners: "4", ...o }), { regKey: "afman", mode: "airPax" });
+    expect(at({ flashPoint: "-4" }).marks.find((m) => m.key === "flashPoint").text).toBe("FP: -4°F");
+    expect(at({ flashPoint: "-20", flashUnit: "C" }).marks.find((m) => m.key === "flashPoint").text).toBe("FP: -20°C");
+    expect(keys(at({ flashPoint: "61", flashUnit: "C" }).marks)).not.toContain("flashPoint");
+    expect(keys(at({ flashPoint: "141" }).marks)).not.toContain("flashPoint");
+    expect(at({ flashPoint: "-20" }).warnings.join(" ")).not.toMatch(/flash point/i);
+  });
+
+  test("AIR ELIGIBLE on limited quantity combination packages too; never on single packagings or under 49 CFR", () => {
+    const item = find(afman, "UN1090");
+    const lq = packagingPlan(item, pkg(item, { innerQty: "0.5", inners: "2", limitedQuantity: true }), { regKey: "afman", mode: "airPax" });
+    expect(keys(lq.marks)).toContain("airEligible");
+    const c = find(cfr, "UN1090");
+    expect(keys(packagingPlan(c, pkg(c, { innerQty: "1", inners: "4" }), { regKey: "cfr", mode: "airPax" }).marks)).toEqual(["psn", "address", "spec", "arrows"]);
+  });
+
+  test("DoD notes: hazard warning label (5.13.9) and marking size (4.2.8)", () => {
+    const item = find(afman, "UN1090");
+    const notes = packagingPlan(item, pkg(item, { innerQty: "1", inners: "4" }), { regKey: "afman", mode: "airPax" }).notes.join(" ");
+    expect(notes).toMatch(/DD Form 2521.*5\.13\.9/);
+    expect(notes).toMatch(/0\.09 in.*4\.2\.8/);
+  });
+});
+
 describe("packagingPlan", () => {
   test("AFMAN liquid in a combination package: UN spec, arrows, AIR ELIGIBLE, primary label", () => {
     const item = find(afman, "UN1090");
     const plan = packagingPlan(item, pkg(item, { innerQty: "1", inners: "4" }), { regKey: "afman", mode: "airPax" });
     expect(plan.shape).toBe("box");
-    expect(keys(plan.marks)).toEqual(["psn", "address", "spec", "arrows", "airEligible"]);
+    expect(keys(plan.marks)).toEqual(["psn", "address", "ident", "spec", "arrows", "airEligible", "flashPoint"]);
+    // MIL-STD-129R: AIR ELIGIBLE for military air (5.13.4), MSL address marking (5.2), identification (5.1.2)
+    expect(plan.marks.find((m) => m.key === "airEligible").cite).toBe("MIL-STD-129R, 5.13.4; AFMAN 24-604, 1.10.3, A3.1.7.1");
+    expect(plan.marks.find((m) => m.key === "address").text).toBe("Military shipping label (MSL)");
+    // flash point (5.13.7): asked for until it's entered
+    expect(plan.marks.find((m) => m.key === "flashPoint").text).toBe("FP: __°F");
+    expect(plan.warnings.join(" ")).toMatch(/Enter the flash point/);
+    expect(plan.packaging.map((p) => p.text).join(" ")).toMatch(/95 kPa \(14 psi\).*75 kPa \(11 psi\) for PG III liquids in Class 3 or 6\.1/);
     expect(plan.marks[0].text).toBe("UN1090 ACETONE");
     expect(plan.marks.find((m) => m.key === "spec").text).toMatch(/^4G\/Y/);
     expect(plan.labels.map((l) => l.code)).toEqual(["3"]);
@@ -151,6 +185,7 @@ describe("container types", () => {
     expect(keys(plan.marks)).not.toContain("arrows");
     expect(keys(plan.marks)).not.toContain("airEligible");
     expect(plan.packaging.some((p) => /^Single packaging: steel drum, closed head \(1A1\)/.test(p.text))).toBe(true);
+    expect(plan.packaging.find((p) => p.cite === "AFMAN 24-604, A3.1.7.2, A3.1.7.3").text).toMatch(/250 kPa \(36 psi\) for PG I/);
     // the inner count doesn't apply to a single packaging
     expect(plan.quantity.text).toBe("200 L");
   });
@@ -427,7 +462,9 @@ describe("gas cylinders in a box (UN1013 carbon dioxide)", () => {
     expect(plan.shape).toBe("box");
     expect(plan.quantity.text).toBe("50 kg");
     expect(plan.packaging.some((x) => x.cite.includes("A3.3.2.3.2"))).toBe(true);
-    expect(keys(plan.marks)).toEqual(["psn", "address"]);
+    // A14.4.2.4.4: cylinders boxed to protect their valves
+    expect(keys(plan.marks)).toEqual(["psn", "address", "ident", "innerSpec"]);
+    expect(plan.marks.find((m) => m.key === "innerSpec").cite).toContain("A14.4.2.4.4");
     expect(plan.labels.map((l) => l.code)).toEqual(["2.2"]);
     const { lines } = declarationLines([p], { [item.id]: item }, { regKey: "afman", mode: "airCao" });
     expect(lines[0]).toMatchObject({ packages: "1", packageType: "Wooden box", quantity: "50" });
@@ -447,7 +484,7 @@ describe("gas cylinders in a box (UN1013 carbon dioxide)", () => {
   test("overpack: OVERPACK mark (A14.3.7); cylinders are the packages with “Overpack Used” (Key 16.1.6)", () => {
     const [item, p] = boxed(afman, { cylSpec: "DOT 3AA", cylRole: "overpack", count: "2" });
     const plan = packagingPlan(item, p, { regKey: "afman", mode: "airCao" });
-    expect(keys(plan.marks)).toEqual(["psn", "address", "overpack"]);
+    expect(keys(plan.marks)).toEqual(["psn", "address", "ident", "overpack"]);
     expect(plan.quantity.text).toBe("25 kg");
     const { lines } = declarationLines([p], { [item.id]: item }, { regKey: "afman", mode: "airCao" });
     expect(lines[0]).toMatchObject({ packages: "4", packageType: "Cylinder", quantity: "25", overpack: "2 Overpacks Used" });

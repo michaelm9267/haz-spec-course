@@ -11,6 +11,9 @@
 // 49 CFR: §§ 172.301–172.338 (marking), 172.400–172.450 (labeling), 173.24–173.27
 // (general packaging and air), 178.503 (UN specification marks).
 
+import { MSL_MARK, identMark } from "./milstd129";
+import { CRYO_CARTS, cryoCartRules, isLoxLin } from "./cryoCart";
+import { cartGasOk, gasCartRules } from "./gasCart";
 import { inhalationZone, newLine, technicalNameRequired, UNITS, parseLimit, properName, psnUnchosen, PSN_CITE } from "./declaration";
 import { afmanExceptedQuantity, afmanLimitedQuantity, cfrExceptedQuantity, cfrLimitedQuantity, division, physicalState } from "./quantities";
 import { fedexChecks, fedexService } from "./fedex";
@@ -158,6 +161,10 @@ export const CONTAINERS = {
   // packaging (valve protection / cylinders that need one) or an overpack (see CYLINDER_BOX_ROLES)
   cylWood: { declarationType: "Wooden box", code: "", name: "Cylinders in a wooden box or crate", kind: "single", shape: "box", material: "wood", states: ["gas"], cylinders: true },
   cylFiber: { declarationType: "Fiberboard box", code: "", name: "Cylinders in a fiberboard box", kind: "single", shape: "box", material: "fiberboard", states: ["gas"], cylinders: true },
+  // liquid oxygen or nitrogen in an A6.11.2 cart, trailer or tank (AFMAN only): see utils/cryoCart.js
+  // compressed gas cylinders mounted on a servicing cart or trailer (AFMAN A3.3.2.13): see utils/gasCart.js
+  gasCart: { declarationType: "Cylinders mounted on a cart", code: "", name: "Cylinders mounted on a servicing cart or trailer (A3.3.2.13)", kind: "single", shape: "gasCart", material: "steel", states: ["gas"], gasCart: true },
+  cryoCart: { declarationType: "Cryogenic container", code: "", name: "LOX/LIN cart, trailer or tank (A6.11.2)", kind: "single", shape: "cart", material: "steel", states: ["gas"], cryo: true },
 
   // articles (vehicles, engines, machinery, equipment): see ARTICLES below
   unpacked: { declarationType: "Unpackaged", code: "", name: "Unpackaged (on its own wheels, skids or frame)", kind: "article", shape: "article", material: "steel", states: ["article"] },
@@ -226,8 +233,17 @@ export const innerOf = (pkg) => {
   return i && i.states.includes(pkg.state) ? i : INNERS[defaultInner(pkg.state)];
 };
 
-/** Container ids that suit a physical state, combination packagings first. */
-export const containersFor = (state) => Object.keys(CONTAINERS).filter((k) => CONTAINERS[k].states.includes(state));
+/**
+ * Container ids that suit a physical state, combination packagings first. The LOX/LIN cart is
+ * offered only for liquid oxygen or nitrogen under AFMAN (pass the item and regKey).
+ */
+export const containersFor = (state, { item, regKey } = {}) =>
+  Object.keys(CONTAINERS).filter(
+    (k) =>
+      CONTAINERS[k].states.includes(state) &&
+      (!CONTAINERS[k].cryo || (regKey === "afman" && isLoxLin(item))) &&
+      (!CONTAINERS[k].gasCart || (regKey === "afman" && cartGasOk(item)))
+  );
 
 export const defaultContainer = (state) => (state === "gas" ? "cyl" : state === "article" ? "unpacked" : "4G");
 
@@ -327,6 +343,179 @@ const exceeds = (limitText, amount, kind) => {
 };
 
 /** Labels for an entry: primary first, then subsidiaries, de-duplicated by division. */
+// ---------- MIL-STD-129R (DoD shipments: AFMAN) ----------
+
+const FP_LIMIT_C = 60;
+
+/**
+ * "FP: …°F" (or °C) for a flammable liquid (flash point 60 °C / 140 °F or below), drawn under the
+ * UN number and shipping name: on every unit
+ * pack and intermediate and exterior container, on the identification-marked side.
+ */
+export function flashPointMark(item, pkg, regKey) {
+  const flammable = hazardLabels(item, regKey).includes("3");
+  if (!flammable) return null;
+  const raw = String(pkg.flashPoint ?? "").trim();
+  const unit = pkg.flashUnit === "C" ? "C" : "F";
+  const value = parseFloat(raw);
+  const c = unit === "F" ? ((value - 32) * 5) / 9 : value;
+  if (raw && Number.isFinite(value) && c > FP_LIMIT_C) return null;
+  const mark = {
+    key: "flashPoint",
+    text: raw && Number.isFinite(value) ? `FP: ${raw}°${unit}` : `FP: __°${unit}`,
+    detail:
+      "The flash point (FP), followed by C or F, with the UN number and shipping name on the identification-marked side of every unit pack and intermediate and exterior container of a flammable liquid (flash point 60 °C / 140 °F or below).",
+    cite: "MIL-STD-129R, 5.13.7",
+  };
+  return { mark, warning: raw && Number.isFinite(value) ? null : "Enter the flash point (SDS Section 9) for the FP marking (MIL-STD-129R 5.13.7)." };
+}
+
+/**
+ * Materials whose packaging isn't UN specification packaging, so the package carries no
+ * UN specification mark: AFMAN A3.1.1.1 (and A14.2); 49 CFR the § 173 section for each.
+ */
+export function specExempt(item) {
+  const why = (what, afmanCite, cfrCite) => ({
+    afman: `No UN specification mark: ${what} is exempt from UN specification packaging (AFMAN 24-604, ${afmanCite}, A14.2). Pack it as the packing paragraph says.`,
+    cfr: `No UN specification mark: ${what} doesn't go in UN specification packaging (${cfrCite}).`,
+  });
+  if (classNum(item.hazardClass) === "7") return why("radioactive material", "A3.1.1.1.2", "§§ 173.410–173.476: Type A, Type B or industrial packages, marked per § 172.310");
+  if (item.un === "UN1845") return why("dry ice", "A3.1.1.1.3", "§ 173.217");
+  if (item.un === "UN2807") return why("magnetized material", "A3.1.1.1.4", "§ 173.21(d)");
+  if (item.un === "UN3373") return why("Biological substance, Category B", "A3.1.1.1.9", "§ 173.199");
+  return null;
+}
+
+/** Radioactive material in an excepted package (limited quantity, instruments, articles, empty packaging). */
+const RAD_EXCEPTED = ["UN2908", "UN2909", "UN2910", "UN2911"];
+
+/**
+ * The hazard labels a package gets once the container- and class-specific exceptions are
+ * applied (AFMAN Attachment 15 / 49 CFR 172.400–172.402). Returns { codes, notes }.
+ */
+export function packageLabels(item, regKey) {
+  const afman = regKey === "afman";
+  const notes = [];
+  let codes = hazardLabels(item, regKey);
+  if (item.un === "UN3373") {
+    notes.push(
+      afman
+        ? "Biological substance, Category B: no hazard label. The package carries the UN3373 diamond mark and “BIOLOGICAL SUBSTANCE, CATEGORY B” instead (A3.3.6.2.4, A14.4.5.3; only Category A gets the INFECTIOUS SUBSTANCE label, A15.4.5.4)."
+        : "Biological substance, Category B: no hazard label. The package carries the UN3373 diamond mark and “Biological substance, Category B” instead (§ 173.199)."
+    );
+    return { codes: [], notes };
+  }
+  if (RAD_EXCEPTED.includes(item.un)) {
+    notes.push(
+      afman
+        ? "Radioactive material in an excepted package: no RADIOACTIVE label (A15.4.8.2). The shipping name marking gives the “Radioactive Material, Excepted Package” marking (A14.4.6.2.1)."
+        : "Radioactive material in an excepted package: excepted from labeling; the UN number is still marked (§§ 173.421–173.428)."
+    );
+    return { codes: [], notes };
+  }
+  if (afman && item.un === "UN2807") {
+    // A15.3.3: the Magnetized Material label, and no Class 9 label with it
+    notes.push("Magnetized material: the “Magnetized Material” label replaces the Class 9 label (A15.3.3). Put it on any marking board too when the package isn't visible.");
+    return { codes: ["MAG"], notes };
+  }
+  if (afman && ["UN1072", "UN1073"].includes(item.un))
+    notes.push("Oxygen: an “OXYGEN” label may replace the OXIDIZER label, or replace both the NONFLAMMABLE GAS and OXIDIZER labels (A15.4.2.1).");
+  if (afman && division(item.hazardClass) === "4.2" && codes.includes("4.1")) {
+    codes = codes.filter((c) => c !== "4.1");
+    notes.push("No Division 4.1 subsidiary label: it isn't required on a package bearing a Division 4.2 label (A15.4.4).");
+  }
+  if (afman && classNum(item.hazardClass) === "8" && codes.includes("6.1"))
+    notes.push("The Division 6.1 subsidiary label may be left off if the material's toxicity comes only from corrosive destruction of tissue, not systemic poisoning (A15.4.7.3).");
+  return { codes, notes };
+}
+
+/**
+ * Marks that depend on the hazard class or the entry, beyond the general marks:
+ * AFMAN A14.4 (Class 1, 2, 5, 6, 7, 8, 9) / 49 CFR §§ 172.310, 172.320, 173.199, 173.217.
+ */
+function classMarks({ item, pkg, afman, cls, div, container, single, cylinder, marks, notes }) {
+  const A = (p) => `AFMAN 24-604, ${p}`;
+  const name = (item.name || "").toUpperCase();
+  if (cls === "1")
+    marks.push({
+      key: "ex",
+      text: "EX-__________",
+      detail: afman
+        ? "The EX number or National Stock Number (as listed in the Joint Hazard Classification System) for each explosive. Not needed with an interim hazard classification, or where § 173.56 doesn't require it (A14.4.1.2)."
+        : "The EX number (or the product code or NSN its approval allows) for each explosive, unless a § 172.320 exception applies.",
+      cite: afman ? A("A14.4.1.2") : "§ 172.320",
+    });
+  if (cls === "7") {
+    if (RAD_EXCEPTED.includes(item.un)) {
+      // the shipping name marking already reads "RADIOACTIVE MATERIAL, EXCEPTED PACKAGE…" (A14.4.6.2.1)
+      if (afman) notes.push("For a limited quantity under A11.5.4 the shipping name can be left off if the UN number is marked within a diamond (A14.4.6.2.2).");
+    } else {
+      const type = /TYPE B\(U\)/.test(name) ? "TYPE B(U)" : /TYPE B\(M\)/.test(name) ? "TYPE B(M)" : /TYPE C/.test(name) ? "TYPE C" : /TYPE A/.test(name) ? "TYPE A" : /LSA|LOW SPECIFIC|SCO|SURFACE CONTAMINATED/.test(name) ? "TYPE IP-_" : "TYPE __";
+      marks.push({
+        key: "radType",
+        text: type,
+        draw: `${type} · USA`,
+        detail: `“${type}” (only on a package that meets that type), the country code “USA”, and the manufacturer's name or the approval certificate's identification${
+          /TYPE B/.test(type) ? "; on Type B packages also the design identification mark, the serial number and the trefoil radiation symbol" : ""
+        }. A package over 50 kg (110 lb) also shows its gross weight. Characters at least 12 mm high (6 mm on packages of 30 L or 30 kg or less).`,
+        cite: afman ? A("A14.4.6") : "§ 172.310",
+      });
+    }
+  }
+  if (item.un === "UN3373") {
+    marks.push({
+      key: "bioB",
+      text: "UN3373 in a diamond",
+      detail: "“UN3373” inside a square-on-point border at least 50 mm (2 in) a side, border line at least 2 mm, characters at least 6 mm high, on a contrasting background; next to it the words “BIOLOGICAL SUBSTANCE, CATEGORY B” (at least 6 mm high).",
+      cite: afman ? A("A3.3.6.2.4, A14.4.5.3") : "§ 173.199",
+    });
+  }
+  if (afman && (item.un === "UN3373" || /^INFECTIOUS SUBSTANCE/.test(name) || item.un === "UN3549"))
+    marks.push({
+      key: "responsible",
+      text: "Responsible person: name and phone",
+      draw: "RESPONSIBLE: NAME / PHONE",
+      detail: "The name and telephone number of a person responsible for the shipment, durable and legible on the outside of the package.",
+      cite: A(item.un === "UN3373" ? "A14.4.5.4" : "A14.4.5.2.2"),
+    });
+  if (item.un === "UN1845")
+    marks.push({
+      key: "dryIce",
+      text: "Net mass of dry ice: __ kg",
+      draw: "DRY ICE NET __ kg",
+      detail: "The net mass of the dry ice in kilograms, with the shipping name (“DRY ICE” or “CARBON DIOXIDE, SOLID”) and UN1845. The packaging must let the carbon dioxide gas escape.",
+      cite: afman ? A("A14.4.8.4, A15.4.8.3") : "§ 173.217",
+    });
+  if (!afman) return;
+  if (item.un === "UN3316") {
+    const kit = /FIRST AID/.test(name) ? "FIRST AID KITS" : "CHEMICAL KITS";
+    marks.push({ key: "kit", text: kit, detail: `“${kit}” on the outer container of kits prepared per A12.6.`, cite: A("A14.4.7.1") });
+    notes.push("Label the kit with the primary and subsidiary hazard label of each hazard inside it (A15.4.7.2).");
+  }
+  if (div === "6.1" && single && (container.material === "plastic" || /^6HH/.test(container.code || "")))
+    marks.push({
+      key: "poison",
+      text: "POISON",
+      detail: "“POISON” or “TOXIC”, at least 6.3 mm (¼ in) high, permanently marked (embossed or other durable means) on the outside of the plastic packaging, within 15 cm (6 in) of the closure.",
+      cite: A("A14.4.5.1"),
+    });
+  if (item.un === "UN1950" && !cylinder)
+    marks.push({
+      key: "innerSpec",
+      text: "INSIDE CONTAINERS COMPLY WITH PRESCRIBED SPECIFICATIONS",
+      detail: "On the outer packaging of aerosols prepared per A6.2.",
+      cite: A("A14.4.2.4.1"),
+    });
+  if (item.un === "UN1075" && cylinder)
+    notes.push("Unodorized LPG: mark the cylinder “NON-ODORIZED” or “NOT ODORIZED” near the shipping name, letters at least 6.3 mm (¼ in) high; not needed on Specification 2P, 2Q or 39 containers (A14.4.2.6).");
+  if (item.un === "UN3356")
+    notes.push("Mark the outside of the generator to show it's an oxygen generator (e.g. “OXYGEN GENERATOR, CHEMICAL”); on equipment where it isn't readily apparent (a sealed passenger service unit), “OXYGEN GENERATOR INSIDE” (A14.4.4.2).");
+  if (cls === "1" && /LIQUID/.test(name))
+    notes.push("Explosives containing liquids that could be wrongly oriented: “THIS SIDE UP” on the top of the package (A14.4.1.3).");
+  if (pkg.state === "gas" && /ETHYLENE OXIDE/.test(name))
+    notes.push("Ethylene oxide prepared per A6.13.3: “THIS END UP” on the top head of the drum (A14.4.2.1).");
+}
+
 export function hazardLabels(item, regKey) {
   const primary = item.hazardClass;
   if (!division(primary)) return [];
@@ -479,7 +668,7 @@ function exceptedQuantityPlan({ item, pkg, eqCheck, afman, air, mode, liquid, co
 
   notes.push(
     afman
-      ? "No Shipper's Declaration, hazard labels or other Attachment 14, 15 or 17 markings (A19.2.13.3)."
+      ? "No Shipper's Declaration, hazard labels or other Attachment 14, 15 or 17 markings (A19.2.13.3). The outer container still gets its MIL-STD-129 identification marking and military shipping label (MIL-STD-129R 5.1.2, 5.2)."
       : air
         ? "No hazard labels or shipping paper. If an air waybill goes with it, it must say “Dangerous Goods in Excepted Quantities” and give the number of packages (§ 173.4a(h)(2))."
         : `No hazard labels and no shipping paper by ${mode === "rail" ? "rail" : "highway"} (§ 173.4a(h)(1)).`,
@@ -507,7 +696,28 @@ function exceptedQuantityPlan({ item, pkg, eqCheck, afman, air, mode, liquid, co
  *   warnings: string[], notes: string[], lq: object|null, quantity: object|null, cao: boolean
  * }}
  */
-export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3 = false }) {
+// AFMAN A15.3.2: on a Chapter 3 (A17.3 mobility) shipment the Cargo Aircraft Only label comes off
+export const CH3_CAO = {
+  text: "The \u201cCargo Aircraft Only\u201d label is not required on cargo shipped according to A17.3 (exceptions for Operations Conducted According to DTR 4500.9R, Part III, Mobility) unless diverted as identified in A17.3.5.",
+  cite: "AFMAN 24-604, A15.3.2",
+};
+
+export function packagingPlan(item, pkg, opts) {
+  const p = buildPlan(item, pkg, opts);
+  if (!(opts.regKey === "afman" && opts.chapter3) || !p.labels.some((l) => l.code === "CAO")) return p;
+  // the material stays Cargo Aircraft Only (Key 7, A17.3.4.3): only the label is dropped
+  return {
+    ...p,
+    labels: p.labels.filter((l) => l.code !== "CAO"),
+    labelsRemoved: [{ key: "cao", text: "Cargo Aircraft Only label", rule: CH3_CAO }],
+    notes: [
+      "Chapter 3: no Cargo Aircraft Only label (A15.3.2). If the shipment is diverted to nontactical airlift (A17.3.5), apply it before it moves.",
+      ...p.notes,
+    ],
+  };
+}
+
+function buildPlan(item, pkg, { regKey, mode, fedex = false, chapter3 = false }) {
   // AFMAN Chapter 3 (tactical, contingency, emergency airlift): see utils/chapter3.js
   const ch3 = regKey === "afman" && Boolean(chapter3);
   const afman = regKey === "afman";
@@ -515,11 +725,15 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
   const cls = classNum(item.hazardClass);
   const div = division(item.hazardClass);
   const state = pkg.state || defaultState(item);
-  const container = containerOf({ ...pkg, state });
+  // the LOX/LIN cart only for liquid oxygen or nitrogen under AFMAN; otherwise a cylinder
+  const picked = containerOf({ ...pkg, state });
+  const container = (picked.cryo && !(afman && isLoxLin(item))) || (picked.gasCart && !(afman && cartGasOk(item))) ? CONTAINERS.cyl : picked;
   const box = cylinderBox({ ...pkg, state });
   const overpack = box?.role === "overpack";
   // gas in cylinders, alone or boxed: the cylinder rules apply either way
   const cylinder = container.shape === "cylinder" || Boolean(box);
+  // liquid oxygen or nitrogen in an A6.11.2 cart (AFMAN)
+  const cryo = container.cryo ? cryoCartRules(item, pkg) : container.gasCart ? gasCartRules(item, pkg, cylinderNeedsOuter) : null;
   const single = container.kind === "single";
   const liquid = state === "liquid";
   // a box that is the outer packaging holds every cylinder's gas; an overpack's packages are the cylinders
@@ -542,7 +756,7 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
         })
       : [];
   const plan = (extra = {}) => ({
-    blocked: null, shape: container.shape, container, single, packaging, marks, labels, warnings, notes, lq: null, eq: null, lqSuggestion: null, eqSuggestion: null, quantity, cao: false, fedex: fedexFor(undefined), ...extra,
+    blocked: null, shape: container.shape, container, single, packaging, marks, labels, warnings, notes, lq: null, eq: null, lqSuggestion: null, eqSuggestion: null, quantity, cao: false, fedex: fedexFor(undefined), cryoCart: cryo?.cart || null, gasCartCount: container.gasCart ? cryo.count : null, ...extra,
   });
 
   // "Comb liq" (49 CFR) / "COMBUSTIB LE LIQUID" (AFMAN, as extracted): no hazard label
@@ -570,7 +784,7 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
     // marks and labels: none while it can be readily identified, except as articleMarking says
     const m = a.nonRegulated ? { marks: [], labels: [], notes: [] } : articleMarking(item, pkg, { regKey, container, mode, name: properName(item, pkg.psn) });
     return plan({
-      article: a,
+      article: { ...a, description: pkg.description || "" },
       packaging: a.steps,
       marks: m.marks,
       labels: m.labels,
@@ -665,7 +879,11 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
     });
   }
 
-  if (cylinder && box) {
+  if (cryo) {
+    packaging.push(...cryo.packaging);
+    warnings.push(...cryo.warnings);
+    notes.push(...cryo.notes);
+  } else if (cylinder && box) {
     cylinderBoxSteps({ item, box, container, afman, div, packaging, warnings, notes });
   } else if (cylinder) {
     packaging.push({
@@ -713,13 +931,18 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
         : "Fill leaving enough ullage that the drum isn't liquid-full at 55 °C, and close the bungs tight.",
       cite: afman ? "AFMAN 24-604 packing paragraph" : air ? "§§ 173.24a(b), 173.27(c)" : "§ 173.24a(b)",
     });
+    if (afman)
+      packaging.push({
+        text: "Air eligible: the single packaging must pass the 49 CFR 178.605 hydraulic pressure test at 250 kPa (36 psi) for PG I, 80 kPa (12 psi) for PG III in Class 3 or 6.1, and 100 kPa (15 psi) for other liquids. If it doesn't, pack it in a supplementary UN specification packaging that does.",
+        cite: "AFMAN 24-604, A3.1.7.2, A3.1.7.3",
+      });
   } else if (liquid && !cylinder) {
     if (air)
       packaging.push({
         text: afman
-          ? "Inner receptacles containing liquids must meet the “air eligible” test pressure requirements, with secondary closures (tape or wire) and receptacles upright. Use absorbent material per Attachment 20 or the packaging directive."
+          ? "Inner receptacles containing liquids must be air eligible: they (and their closures) hold an internal gauge pressure of at least 95 kPa (14 psi) without leaking, or 75 kPa (11 psi) for PG III liquids in Class 3 or 6.1, or the vapor-pressure figure if greater. If they don't, pack them in a supplementary packaging that does (A3.1.7.3). Use secondary closures (tape or wire), keep receptacles upright, and add absorbent per Attachment 20 or the packaging directive."
           : "Inner receptacles and closures must withstand the pressure differential set in § 173.27(c), closures secured with a secondary means (tape, wire, heat seal), and enough absorbent where required.",
-        cite: afman ? "AFMAN 24-604, A3.1.7 and Attachment 20" : "§ 173.27(c)–(e)",
+        cite: afman ? "AFMAN 24-604, A3.1.7.1, A3.1.7.3 and Attachment 20" : "§ 173.27(c)–(e)",
       });
     else packaging.push({ text: "Pack receptacles upright with closures tight and enough cushioning to stop movement; leave ullage so they don't leak from expansion.", cite: "§ 173.24(b), 173.24a" });
   }
@@ -731,7 +954,9 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
     packaging.push({
       text: overpack
         ? `Net quantity in each cylinder (each cylinder is a package): ${quantity.text}; ${box.perBox} cylinder${box.perBox === 1 ? "" : "s"} in the overpack.`
-        : `Net quantity in this package: ${quantity.text}${
+        : container.gasCart
+          ? `Net quantity in each cylinder: ${quantity.text}; ${cryo.count} cylinder${cryo.count === 1 ? "" : "s"} on the cart.`
+          : `Net quantity in this package: ${quantity.text}${
             box && box.perBox > 1 ? ` (${box.perBox} cylinders × ${pkg.innerQty} ${pkg.unit})` : !single && num(pkg.inners) > 1 ? ` (${num(pkg.inners)} × ${pkg.innerQty} ${pkg.unit})` : ""
           }.`,
       cite: "",
@@ -750,15 +975,22 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
   if (psnUnchosen(item, pkg.psn))
     warnings.push(`“${item.name}” offers a choice of names: choose the one proper shipping name for the package (${PSN_CITE[regKey] || PSN_CITE.cfr}).`);
   if (tech && !techName) warnings.push("This entry needs a technical name in parentheses after the shipping name: fill in the Technical name field.");
-  marks.push({ key: "address", text: "Shipper and consignee name and address", detail: "Name and address of the consignor (shipper) and consignee.", cite: MARK || "§ 172.301(d)" });
+  if (afman) {
+    marks.push(MSL_MARK);
+    marks.push(identMark());
+  } else marks.push({ key: "address", text: "Shipper and consignee name and address", detail: "Name and address of the consignor (shipper) and consignee.", cite: "§ 172.301(d)" });
   if (box) {
     // the box carries the package marks; the cylinders keep their stamped specification marks
-    if (!afman && box.forcedOuter)
+    // AFMAN A14.4.2.4.3 (cylinders that need a strong outer packaging, A3.3.2.7) and
+    // A14.4.2.4.4 (cylinders boxed to protect the valves, A3.3.2.3.2): either way the box is the package
+    if (afman ? box.role === "outer" : box.forcedOuter)
       marks.push({
         key: "innerSpec",
         text: "INSIDE CONTAINERS COMPLY WITH PRESCRIBED SPECIFICATIONS",
-        detail: `The outside of the box must show that the ${box.spec} cylinders inside conform to their specification (§ 173.301(a)(9)).`,
-        cite: "§ 173.301(a)(9)",
+        detail: afman
+          ? `The outside of the box shows that the ${box.spec || ""} cylinders inside conform to their specification (${box.forcedOuter ? "A14.4.2.4.3" : "A14.4.2.4.4"}).`.replace("the  cyl", "the cyl")
+          : `The outside of the box must show that the ${box.spec} cylinders inside conform to their specification (§ 173.301(a)(9)).`,
+        cite: afman ? `AFMAN 24-604, ${box.forcedOuter ? "A14.4.2.4.3" : "A14.4.2.4.4"}` : "§ 173.301(a)(9)",
       });
     if (overpack)
       marks.push({
@@ -774,8 +1006,12 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
         ? `Each cylinder keeps its own stamped specification marks, shipping name, ID number and labels. The overpack repeats the shipping name, ID number${afman ? ", addresses" : ""} and labels${afman ? "" : " unless the cylinders' own are visible"}.`
         : "The DOT/UN specification, service pressure and retest date stay stamped on each cylinder. The box needs no UN specification mark of its own unless the packing paragraph or § 173 section calls for a UN-specification box."
     );
+  } else if (cryo) {
+    marks.push(...cryo.marks);
   } else if (cylinder) {
     marks.push({ key: "spec", text: "Cylinder specification marking (stamped)", detail: "The DOT/UN specification, service pressure and retest date stamped on the cylinder shoulder.", cite: afman ? MARK : "§§ 178.35, 180.213" });
+  } else if (specExempt(item)) {
+    notes.push(specExempt(item)[afman ? "afman" : "cfr"]);
   } else if (!isLq) {
     // liquids in single packagings: specific gravity / test pressure (kPa); otherwise gross mass (kg) / S
     const specText = single && liquid ? `${container.code}/${perf || "X"}1.2/150/yy/USA/…` : `${container.code}/${perf || "X"}30/S/yy/USA/…`;
@@ -789,9 +1025,30 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
     });
   }
   if (liquid && !single) {
-    marks.push({ key: "arrows", text: "Orientation arrows (↑↑) on two opposite sides", detail: "Package orientation marking on two opposite vertical sides, arrows pointing up.", cite: MARK || "§ 172.312" });
-    if (afman && !isLq) marks.push({ key: "airEligible", text: "AIR ELIGIBLE", detail: "“AIR ELIGIBLE” marking (or symbol) for combination packages containing liquids.", cite: MARK });
+    marks.push({
+      key: "arrows",
+      text: "Orientation arrows (↑↑) on two opposite sides",
+      detail: afman
+        ? "Package orientation marking on two opposite vertical sides, arrows pointing up (A14.3.6.1). Not needed when the inner packagings are non-refillable metal cans with spun-in heads and bases, hermetically sealed, or liquids in manufactured articles leak-tight in any orientation (A14.3.6.2); also not needed when stretch or shrink wrap prevents wrong loading (A15.2.13)."
+        : "Package orientation marking on two opposite vertical sides, arrows pointing up. § 172.312(c) lists the exceptions (e.g. inner packagings of 120 mL or less with enough absorbent, hermetically sealed inners, liquids in leak-tight manufactured articles).",
+      cite: afman ? "AFMAN 24-604, A14.3.6" : "§ 172.312",
+    });
+    // MIL-STD-129R 5.13.4: every military air shipment of a combination package whose inner
+    // receptacles hold a liquid is marked "AIR ELIGIBLE" (not single packagings: their kPa is in
+    // the UN mark). AFMAN 1.10.3 calls for marking per MIL-STD-129 as well.
+    if (afman)
+      marks.push({
+        key: "airEligible",
+        text: "AIR ELIGIBLE",
+        detail:
+          "“AIR ELIGIBLE” on the outer container, showing the inner receptacles (or the outer container) meet the internal pressure requirement for air (A3.1.7.1). The tested kPa may be marked below it when known.",
+        cite: "MIL-STD-129R, 5.13.4; AFMAN 24-604, 1.10.3, A3.1.7.1",
+      });
   }
+  // MIL-STD-129R 5.13.7: flammable liquids (flash point 60 °C / 140 °F or below) carry their flash point
+  const fp = afman && liquid ? flashPointMark(item, pkg, regKey) : null;
+  if (fp?.mark) marks.push(fp.mark);
+  if (fp?.warning) warnings.push(fp.warning);
   if (isLq) {
     marks.push({
       key: "lq",
@@ -804,7 +1061,15 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
   if (zone && (div === "2.3" || div === "6.1"))
     marks.push({ key: "inhalation", text: "INHALATION HAZARD", detail: `“INHALATION HAZARD” marking (zone ${zone}), unless the words are already on the label.`, cite: MARK || "§ 172.313(a)" });
   if (air && (div === "5.2" || (div === "4.1" && /SELF-REACTIVE/i.test(item.name))))
-    marks.push({ key: "heat", text: "KEEP AWAY FROM HEAT", detail: "Keep Away From Heat handling mark for organic peroxides and self-reactive substances by air.", cite: MARK || "§ 172.317" });
+    marks.push({
+      key: "heat",
+      text: "KEEP AWAY FROM HEAT",
+      detail: afman
+        ? "“Keep Away From Heat” handling label on each outside package of organic peroxides (5.2) and self-reactive substances (4.1)."
+        : "Keep Away From Heat handling mark for organic peroxides and self-reactive substances by air.",
+      cite: afman ? "AFMAN 24-604, A15.3.5" : "§ 172.317",
+    });
+  classMarks({ item, pkg, afman, air, cls, div, container, single, cylinder, overpack, marks, notes });
   if (["UN3090", "UN3091", "UN3480", "UN3481"].includes(item.un))
     notes.push(afman
       ? "Check the packing paragraph for the Class 9 lithium battery label and A14.4.8.5 for the excepted lithium battery mark and its equipment exceptions."
@@ -815,19 +1080,47 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
   if (!labelsNeeded) {
     notes.push("Limited quantities by highway or rail don't need hazard labels (§ 173.150(b)).");
   } else {
-    hazardLabels(item, regKey).forEach((code, i) =>
-      labels.push({
-        key: `hazard-${code}`,
-        code,
-        primary: i === 0,
-        text: `${i === 0 ? "Primary" : "Subsidiary"} hazard label: ${code}`,
-        cite: LABEL || "§§ 172.400, 172.402",
-      })
+    const { codes, notes: labelNotes } = packageLabels(item, regKey);
+    codes.forEach((code, i) =>
+      labels.push(
+        code === "MAG"
+          ? { key: "hazard-MAG", code, primary: true, text: "Magnetized Material label (in place of the Class 9 label)", cite: "AFMAN 24-604, A15.3.3" }
+          : {
+            key: `hazard-${code}`,
+            code,
+            primary: i === 0,
+            text: `${i === 0 ? "Primary" : "Subsidiary"} hazard label: ${code}`,
+            cite: LABEL || "§§ 172.400, 172.402",
+          }
+      )
     );
-    if (cls === "7") notes.push("Class 7: the label is Radioactive White-I, Yellow-II or Yellow-III depending on surface radiation level and transport index, and needs the contents, activity and TI entered.");
+    // the LOX/LIN cart gives its own OXYGEN label note
+    notes.push(...labelNotes.filter((n) => !(cryo && /A15\.4\.2\.1/.test(n))));
+    if (afman && cls === "3" && liquid)
+      notes.push("If the liquid's Reid vapor pressure is more than 110 kPa (16 psi) at 38 °C (100 °F), also put a white bung label, 76 × 127 mm (3 × 5 in), near the bung or closure (A15.4.3).");
+    if (overpack)
+      notes.push(`An overpack or package of 1.8 m³ (64 ft³) or more carries its labels on two opposite sides (${afman ? "A15.3.8" : "§ 172.406(e)"}).`);
+    if (cls === "7" && codes.length)
+      notes.push(
+        `Class 7: the label is Radioactive White-I, Yellow-II or Yellow-III depending on surface radiation level and transport index, and needs the contents, activity and TI entered.${
+          afman ? " Put it on two opposite sides (A15.4.6.1, MIL-STD-129R 5.13.11), and take any NRC storage label off before shipment (5.13.11.1)." : ""
+        }`
+      );
     if (cls === "1") notes.push(`Class 1: the label shows the division and compatibility group (${item.hazardClass}).`);
   }
   if (cao) labels.push({ key: "cao", code: "CAO", text: "Cargo Aircraft Only label", cite: LABEL || "§ 172.402(c)" });
+  if (afman) {
+    // MIL-STD-129R: DoD marking beyond the hazmat marks
+    if (!cylinder && !cryo)
+      notes.push(
+        "Each unit container keeps the manufacturer's hazard warning label (29 CFR 1910.1200). If it's gone, or the product was poured into another container, apply a DD Form 2521 (or 2522) (MIL-STD-129R 5.13.9)."
+      );
+    if (cls === "1")
+      notes.push(
+        "Ammunition and explosives: every exterior container and unit load also gets the Ammunition/Explosives Packaging Label with its 2D (PDF417) bar code, or the legacy identification marking until the stock is re-marked (MIL-STD-129R 5.14.5)."
+      );
+    notes.push("Marking in capital letters, as large as the package allows and at least 0.09 in (2.3 mm) high (MIL-STD-129R 4.2.8).");
+  }
   if (labels.length)
     notes.push(
       `Put the labels on the same side as, and near, the shipping name marking; subsidiary labels next to the primary label${
@@ -835,9 +1128,10 @@ export function packagingPlan(item, pkg, { regKey, mode, fedex = false, chapter3
       }.${afman ? "" : " (§ 172.406)"}`
     );
 
-  notes.push(
-    "Different hazardous materials can share one outer packaging only when the rules allow it (they must not react with each other); check the packing paragraph and the Compatibility page."
-  );
+  if (!cryo)
+    notes.push(
+      "Different hazardous materials can share one outer packaging only when the rules allow it (they must not react with each other); check the packing paragraph and the Compatibility page."
+    );
 
   // not ticked: say whether this UN number and quantity would qualify
   const lqSuggestion = !pkg.limitedQuantity && lqCheck.status !== "no" ? lqCheck : null;
@@ -917,8 +1211,9 @@ function cylinderBoxSteps({ item, box, container, afman, div, packaging, warning
 function lithiumOverrides(p, li, { afman, container, LABEL }) {
   const keepQty = p.packaging.filter((x) => /^Net quantity/.test(x.text));
   const excepted = li.status === "excepted";
-  // marks: excepted packages carry only the lithium marks; otherwise name, address, spec mark
-  const general = excepted ? [] : p.marks.filter((m) => ["psn", "address"].includes(m.key));
+  // marks: excepted packages carry only the lithium marks; otherwise name, address (and the
+  // MIL-STD-129 identification marking), spec mark
+  const general = excepted ? [] : p.marks.filter((m) => ["psn", "address", "ident"].includes(m.key));
   if (!excepted && li.spec && container.kind !== "article") {
     const perf = li.spec === "PG I" ? "X" : "Y";
     general.push({
@@ -961,6 +1256,58 @@ export function sectionListsCode(nb, code) {
   return { section: `173.${nb}`, paragraphs };
 }
 
+/**
+ * AFMAN Table A20.1 (printed page 486), vermiculite Type 1, Grade 3 (fine) or Grade 4 (super
+ * fine): the least vermiculite around each inner packaging, by inner packaging size. Typed in
+ * from the printed table (the PDF extraction scrambles its columns).
+ */
+export const VERMICULITE = [
+  { L: 0.5, size: "0.5 L (1 pt)", sides: "2.5 cm (1.0 in)", topBottom: "3.8 cm (1.5 in)" },
+  { L: 1.0, size: "1.0 L (1 qt)", sides: "2.5 cm (1.0 in)", topBottom: "5.0 cm (2.0 in)" },
+  { L: 2.5, size: "2.5 L (½ gal)", sides: "3.8 cm (1.5 in)", topBottom: "5.0 cm (2.0 in)" },
+  { L: 4, size: "4 L (1 gal)", sides: "3.8 cm (1.5 in)", topBottom: "6.5 cm (2.5 in)" },
+  { L: 7.6, size: "7.6 L (2 gal)", sides: "5.0 cm (2.0 in)", topBottom: "10.0 cm (4.0 in)" },
+  { L: 20, size: "20 L (5 gal)", sides: "7.5 cm (3.0 in)", topBottom: "15.5 cm (6.0 in)" },
+  { L: 24.6, size: "24.6 L (6.5 gal)", sides: "9.0 cm (3.5 in)", topBottom: "16.5 cm (6.5 in)" },
+  { L: 49.3, size: "49.3 L (13 gal)", sides: "10.0 cm (4.0 in)", topBottom: "19.0 cm (7.5 in)" },
+  { L: 56.8, size: "56.8 L (15 gal)", sides: "11.5 cm (4.5 in)", topBottom: "20.5 cm (8.0 in)" },
+];
+
+/** The Table A20.1 row for an inner packaging of `liters`: the next size up (the table gives minimums, A20.4.4.1). */
+export const vermiculiteFor = (liters) => (liters > 0 ? VERMICULITE.find((r) => liters <= r.L + 1e-9) || null : null);
+
+/**
+ * AFMAN A20.4: Packing Group I liquids of Classes 3, 4 or 8, or Divisions 5.1 or 6.1, in a
+ * combination packaging with glass, earthenware, plastic or metal inner packagings, by air.
+ */
+export const needsAbsorbent = (item) => {
+  const cls = classNum(item.hazardClass);
+  return item.pg === "I" && (["3", "4", "8"].includes(cls) || ["5.1", "6.1"].includes(division(item.hazardClass)));
+};
+
+function absorbentSteps({ item, pkg, inner, quantity, packaging, notes }) {
+  if (!needsAbsorbent(item) || !["glass", "plastic", "metal"].includes(inner.material)) return;
+  const A = (p) => `AFMAN 24-604, ${p}`;
+  packaging.push({
+    text: "Packing Group I liquid: put the inner packagings in a rigid, leakproof receptacle or intermediate packaging with enough absorbent to take the entire contents of all of them, then pack that in the outer packaging. The absorbent must not react dangerously with the liquid.",
+    cite: A("A20.4, A20.4.1, A20.4.2"),
+  });
+  const liters = quantity?.dim === "volume" ? quantity.innerBase : null;
+  const row = vermiculiteFor(liters);
+  const each = liters ? `${+(+pkg.innerQty).toFixed(3)} ${pkg.unit}` : "";
+  packaging.push({
+    text: row
+      ? `Vermiculite (Type 1, Grade 3 fine or Grade 4 super fine) around each ${each} inner packaging: at least ${row.sides} on the sides and ${row.topBottom} on top and bottom (Table A20.1, ${row.size} row). Or completely wrap each inner packaging in absorbent sheet, or use cellulosic material to its maker's capacity (the vermiculite amounts if unknown). Firmly tamp loose fill so settling doesn't leave the inner packagings short.`
+      : liters
+        ? `Each ${each} inner packaging is larger than Table A20.1 goes (56.8 L, 15 gal): use enough absorbent for its entire contents, from the absorbent's specification data or the packaging test report.`
+        : "Absorbent amount: enter the inner packaging quantity in L, mL or gal to get the vermiculite amount from Table A20.1 (by inner packaging size: 2.5 cm (1 in) on the sides and 3.8 cm (1.5 in) top and bottom for 0.5 L, up to 11.5 cm (4.5 in) and 20.5 cm (8 in) for 56.8 L).",
+    cite: A("A20.4.4, Table A20.1, A20.4.4.3"),
+  });
+  notes.push(
+    "Absorbent (Attachment 20): Table A20.1 gives minimums; if the packaging's test report or the packing instruction calls for more, use that. Other absorbents are fine if they take the entire contents. Absorbent isn't cushioning: cushion and secure the inner packagings separately (A20.4.4–A20.4.5)."
+  );
+}
+
 /** What the inner packagings of a combination packaging need, by type. */
 function innerRules({ item, pkg, inner, quantity, liquid, air, afman, mode, regKey, packaging, warnings, notes }) {
   const div = division(item.hazardClass);
@@ -981,6 +1328,7 @@ function innerRules({ item, pkg, inner, quantity, liquid, air, afman, mode, regK
   if (!liquid && (pkg.inner === "paperBag" || pkg.inner === "plasticBag") && (div === "4.3" || div === "4.2"))
     notes.push("Bag inner packagings for dangerous-when-wet or spontaneously combustible solids must be sift-proof and kept dry; check the packing requirements.");
 
+  if (afman && liquid) absorbentSteps({ item, pkg, inner, quantity, packaging, notes });
   if (!air || afman) {
     if (afman && breakable && liquid)
       notes.push("Glass or earthenware inner receptacles for liquids by air: the packing paragraph sets their maximum size, usually smaller than for metal or plastic.");
@@ -1055,7 +1403,7 @@ export function declarationLines(packages, items, { regKey, mode }) {
       packages: String(overpacked ? boxes * box.perBox : boxes),
       ...(overpacked ? { overpack: overpackText(boxes) } : {}),
       // an article goes on the declaration as what it is ("808 Generator"), not as a packaging
-      packageType: plan.article ? (pkg.description || "").trim() || plan.container.declarationType : overpacked ? "Cylinder" : plan.container.declarationType,
+      packageType: plan.article ? (pkg.description || "").trim() || plan.container.declarationType : overpacked ? "Cylinder" : plan.container.gasCart ? "Cylinders mounted on a cart" : plan.container.cryo ? CRYO_CARTS[pkg.cryoCart]?.short || plan.container.declarationType : plan.container.declarationType,
       article: Boolean(plan.article),
       // fuel, batteries … for Additional Handling Information
       ...(plan.article ? { details: Object.fromEntries(ARTICLE_DETAIL_KEYS.map((k) => [k, pkg[k] ?? ""])) } : {}),

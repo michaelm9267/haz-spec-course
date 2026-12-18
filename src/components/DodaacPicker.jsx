@@ -1,5 +1,5 @@
-import React, { useDeferredValue, useEffect, useId, useRef, useState } from "react";
-import { loadDodaacDb, NAME_SEARCH_FROM } from "../utils/dodaac";
+import React, { useDeferredValue, useId, useRef, useState } from "react";
+import { NAME_SEARCH_FROM } from "../utils/dodaac";
 import { remoteDodaacs } from "../utils/dodaacSource";
 import { useDodaacQuery } from "./useDodaacQuery";
 import { pageOf } from "../utils/paging";
@@ -7,26 +7,6 @@ import ResultsPager from "./ResultsPager";
 import { hasOperators, searchTitle } from "../utils/wildcard";
 import { DODAAC_SCOPES } from "../utils/searchScopes";
 import "../Styles/compatibility.css";
-
-/**
- * Opens the DoDAAC database the first time `active` is true. The file is downloaded
- * on demand, so pages that never use a lookup don't pay for it.
- */
-export function useDodaacDb(active = true) {
-  const [state, setState] = useState({ db: null, error: null, loading: false });
-  useEffect(() => {
-    if (!active || state.db) return;
-    let live = true;
-    setState((s) => ({ ...s, loading: true, error: null }));
-    loadDodaacDb()
-      .then((db) => live && setState({ db, error: null, loading: false }))
-      .catch((error) => live && setState({ db: null, error, loading: false }));
-    return () => {
-      live = false;
-    };
-  }, [active, state.db]);
-  return state;
-}
 
 /** Organization name without the leading code many records repeat ("FB4486 65 LRS" → "65 LRS"). */
 export const dodaacLabel = (a) => (a.name.toUpperCase().startsWith(a.dodaac) ? a.name.slice(a.dodaac.length).trim() : a.name) || a.dodaac;

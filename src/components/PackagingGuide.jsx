@@ -3,7 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { loadDraft, saveDraft } from "./ShippersDeclaration";
 import { useRegulation } from "../regulations/RegulationContext";
 import ItemPicker from "./ItemPicker";
-import PackageDrawing, { ArticleDrawing, calloutNumbers } from "./PackageDrawing";
+import PackageDrawing, { ArticleDrawing, FreightContainerDrawing, calloutNumbers } from "./PackageDrawing";
+import { FREIGHT_CONTAINERS, freightContainerPlan } from "../utils/freightContainer";
 import { technicalNameRequired, UNITS } from "../utils/declaration";
 import {
   CONTAINERS,
@@ -14,6 +15,7 @@ import {
   cylinderBox,
   declarationLines,
   defaultContainer,
+  hazardLabels,
   defaultInner,
   INNERS,
   innersFor,
@@ -35,6 +37,7 @@ import { CfrText } from "./CfrViews";
 import CylinderBoxHelp from "./CylinderBoxHelp";
 import Chapter3Toggle from "./Chapter3Toggle";
 import { useChapter3 } from "../utils/chapter3";
+import { CRYO_CARTS, isLoxLin } from "../utils/cryoCart";
 import "../Styles/calculators.css";
 import "../Styles/declaration.css";
 import "../Styles/packaging.css";
@@ -195,19 +198,62 @@ const FedexBox = ({ checks, service }) =>
  * how many cylinders, their stamped specification and what the box does decide whether
  * it is the outer packaging or an overpack.
  */
-const CylinderFields = ({ pkg, set, onChange, regKey }) => {
+const CylinderFields = ({ pkg, item, set, onChange, regKey }) => {
   const box = cylinderBox(pkg);
+  const options = containersFor("gas", { item, regKey });
+  const cart = options.includes(pkg.container) && CONTAINERS[pkg.container].cryo;
   return (
     <>
-      <Field label="Packaging" hint="Cylinders in a box built to hold them: choose the box.">
-        <select value={CONTAINERS[pkg.container]?.states.includes("gas") ? pkg.container : "cyl"} onChange={set("container")}>
-          {containersFor("gas").map((k) => (
+      <Field
+        label="Packaging"
+        hint={
+          options.includes("cryoCart")
+            ? "Liquid oxygen or nitrogen: a cylinder, or an A6.11.2 cart, trailer or tank."
+            : options.includes("gasCart")
+              ? "Cylinders in a box built to hold them, or mounted on a servicing cart (A3.3.2.13)."
+              : "Cylinders in a box built to hold them: choose the box."
+        }
+      >
+        <select value={options.includes(pkg.container) ? pkg.container : "cyl"} onChange={set("container")}>
+          {options.map((k) => (
             <option key={k} value={k}>
               {CONTAINERS[k].name}
             </option>
           ))}
         </select>
       </Field>
+      {pkg.container === "gasCart" && options.includes("gasCart") && (
+        <>
+          <Field label="Cylinders on the cart">
+            <input type="number" min="1" step="1" inputMode="numeric" value={pkg.cartBottles ?? "1"} onChange={set("cartBottles")} />
+          </Field>
+          <Field label="Cylinder specification" hint="Stamped on each cylinder's shoulder.">
+            <select value={pkg.cylSpec || ""} onChange={set("cylSpec")}>
+              <option value="">Not checked yet</option>
+              {CYLINDER_SPECS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <label className="decl-checkbox">
+            <input type="checkbox" checked={Boolean(pkg.cartManifold)} onChange={(e) => onChange({ ...pkg, cartManifold: e.target.checked })} /> Cylinders joined by a manifold
+          </label>
+        </>
+      )}
+      {cart && (
+        <Field label="Cart, trailer or tank" wide hint="Only the types AFMAN 24-604 A6.11.2 lists are authorized.">
+          <select value={pkg.cryoCart || ""} onChange={set("cryoCart")}>
+            <option value="">Choose the type</option>
+            {Object.entries(CRYO_CARTS).map(([k, c]) => (
+              <option key={k} value={k}>
+                {c.label} ({c.cite})
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       {box && (
         <>
           <Field label="Cylinders in each box">
@@ -378,6 +424,19 @@ const Exemption = ({ rule, what }) =>
     <p className="pkg-none">No {what} required as prepared — see “Also check” below.</p>
   );
 
+/** Labels taken off by a rule (a Chapter 3 shipment's Cargo Aircraft Only label), quoted. */
+const RemovedLabels = ({ plan }) =>
+  (plan.labelsRemoved || []).map((r) => (
+    <div key={r.key} className="pkg-none pkg-exempt">
+      <p>
+        <strong>{r.text} not required (Chapter 3).</strong>
+      </p>
+      <blockquote>
+        “{r.rule.text}” <Cite>{r.rule.cite}</Cite>
+      </blockquote>
+    </div>
+  ));
+
 const ArticlePanel = ({ plan, kind, item }) => {
   const num = calloutNumbers(plan);
   const where = plan.container?.shape === "box" ? "box" : plan.container?.declarationType === "On a pallet" ? "pallet" : "article";
@@ -396,7 +455,8 @@ const ArticlePanel = ({ plan, kind, item }) => {
       </figure>
       <div className="pkg-lists">
         <h3>Marking</h3>
-        {plan.marks.length ? (
+        {plan.exempt?.marks && <Exemption rule={plan.exempt.marks} what={plan.marks.length ? "hazmat markings" : "markings"} />}
+        {plan.marks.length > 0 && (
           <ol className="pkg-numbered">
             {plan.marks.map((m) => (
               <li key={m.key} value={num[m.key]}>
@@ -406,9 +466,8 @@ const ArticlePanel = ({ plan, kind, item }) => {
               </li>
             ))}
           </ol>
-        ) : (
-          <Exemption rule={plan.exempt?.marks} what="markings" />
         )}
+        {!plan.marks.length && !plan.exempt?.marks && <Exemption rule={null} what="markings" />}
         <h3>Labels</h3>
         {plan.labels.length ? (
           <ol className="pkg-numbered">
@@ -421,6 +480,7 @@ const ArticlePanel = ({ plan, kind, item }) => {
         ) : (
           <Exemption rule={plan.exempt?.labels} what="hazard labels" />
         )}
+        <RemovedLabels plan={plan} />
       </div>
     </div>
     <h3>How to prepare it</h3>
@@ -499,10 +559,10 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
             {kind && <option value="article">Article: {ARTICLE_LABELS[kind].split(" (")[0].toLowerCase()}</option>}
             <option value="liquid">Liquid</option>
             <option value="solid">Solid</option>
-            {gasOk && <option value="gas">Gas (in cylinders)</option>}
+            {gasOk && <option value="gas">{regKey === "afman" && isLoxLin(item) ? "Gas (cylinders or a LOX/LIN cart)" : "Gas (in cylinders)"}</option>}
           </select>
         </Field>
-        {pkg.state === "gas" && <CylinderFields pkg={pkg} set={set} onChange={onChange} regKey={regKey} />}
+        {pkg.state === "gas" && <CylinderFields pkg={pkg} item={item} set={set} onChange={onChange} regKey={regKey} />}
         {isArticle && (
           <ArticleFields pkg={pkg} kind={kind} fuels={fuels} regKey={regKey} set={set} onChange={onChange} chapter3={chapter3} />
         )}
@@ -625,6 +685,17 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
             />
           </Field>
         )}
+        {regKey === "afman" && pkg.state === "liquid" && hazardLabels(item, regKey).includes("3") && (
+          <Field label="Flash point" hint="From the SDS, Section 9. Marked with the UN number and shipping name as “FP: __°F” (MIL-STD-129R 5.13.7).">
+            <div className="calc-input-row">
+              <input type="number" step="any" inputMode="decimal" value={pkg.flashPoint ?? ""} onChange={set("flashPoint")} aria-label="Flash point" />
+              <select value={pkg.flashUnit || "F"} onChange={set("flashUnit")} aria-label="Flash point unit">
+                <option value="F">°F</option>
+                <option value="C">°C</option>
+              </select>
+            </div>
+          </Field>
+        )}
         <PsnChoice item={item} value={pkg.psn} regKey={regKey} onChange={(psn) => onChange({ ...pkg, psn })} />
         {technicalNameRequired(item, regKey) && (
           <Field label="Technical name" hint="Required for this entry.">
@@ -744,6 +815,7 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
               ) : (
                 <p className="pkg-none">No hazard labels.</p>
               )}
+              <RemovedLabels plan={plan} />
               {plan.eq?.applies && plan.eq.rows.length > 0 && (
                 <>
                   <h3>Excepted quantity limits</h3>
@@ -807,6 +879,96 @@ const PackageCard = ({ pkg, item, regKey, mode, fedex, chapter3, onChange, onRem
           )}
         </>
       )}
+    </section>
+  );
+};
+
+const ACCESS_TEXT = { ok: "Allowed", conditional: "Only if", no: "Not allowed" };
+
+/** The freight container (ISU, CONEX …) the packages ride in: its labels, checks and notes. */
+const FreightContainerCard = ({ freight, packages, items, regKey, mode, chapter3 }) => {
+  const entries = packages.map((pkg) => {
+    const item = items[pkg.id];
+    return { pkg, item, plan: packagingPlan(item, pkg, { regKey, mode, chapter3 }) };
+  });
+  const fc = freightContainerPlan({ type: freight.type, accessible: freight.accessible !== false, entries, chapter3 });
+  const name = fc.container.name;
+  const pallet = Boolean(fc.container.pallet);
+  const title = pallet ? `Built up on a ${name}` : `Loaded in the ${name}`;
+  return (
+    <section className="calc-card pkg-card pkg-freight" aria-label={title}>
+      <div className="pkg-head">
+        <h2>{title}</h2>
+      </div>
+      {fc.warnings.length > 0 && (
+        <ul className="pkg-warnings" role="alert">
+          {fc.warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
+      <div className="pkg-body">
+        <figure className="pkg-figure">
+          <FreightContainerDrawing container={fc.container} labels={fc.labels} />
+          <figcaption>
+            {pallet
+              ? `${name} under its cargo net: the labels of each hazard class on board must show — on the packages, or on a marking board when they can't be seen.`
+              : `${name}: a label for each hazard class or division inside, on the container or a marking board by the door.`}{" "}
+            Numbers match the list. Illustration only — not to scale.
+          </figcaption>
+        </figure>
+        <div className="pkg-lists">
+          <h3>Marking</h3>
+          {pallet ? (
+            <p className="pkg-none">
+              No marks on the pallet itself: each package keeps its own, facing out where they can be seen.{" "}
+              <Cite>AFMAN 24-604, 1.10.8, A14.1.3</Cite>
+            </p>
+          ) : (
+            <p className="pkg-none">
+              No shipping name or UN number of the contents on the container. <Cite>AFMAN 24-604, A14.3.8</Cite>
+            </p>
+          )}
+          <h3>{pallet ? "Labels that must show" : "Labels"}</h3>
+          {fc.labels.length ? (
+            <ol className="pkg-numbered">
+              {fc.labels.map((l) => (
+                <li key={l.key}>
+                  <strong>{l.code === "CAO" ? "Cargo Aircraft Only label" : l.code === "MAG" ? "Magnetized Material label" : `Class ${l.code} hazard label`}</strong> — for{" "}
+                  {[...new Set(l.from)].join(", ")} <Cite>{pallet ? "AFMAN 24-604, 1.10.8.2, A15.2.5; A15.1.6" : "AFMAN 24-604, A14.3.8; A15.1.6"}</Cite>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="pkg-none">Nothing {pallet ? "on it" : "inside"} needs a hazard label.</p>
+          )}
+        </div>
+      </div>
+      {!pallet && freight.accessible === false && (
+        <>
+          <h3>Can it ride where the aircrew can't reach it? (1.11)</h3>
+          <table className="q-table pkg-access">
+            <tbody>
+              {fc.rows
+                .filter((r) => r.regulated)
+                .map((r, i) => (
+                  <tr key={i} className={`access-${r.access.status}`}>
+                    <th scope="row">{r.name}</th>
+                    <td>
+                      <strong>{ACCESS_TEXT[r.access.status]}</strong> {r.access.text} <Cite>{r.access.cite}</Cite>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <h3>Also check</h3>
+      <ul className="pkg-notes">
+        {fc.notes.map((n) => (
+          <li key={n}>{n}</li>
+        ))}
+      </ul>
     </section>
   );
 };
@@ -916,6 +1078,8 @@ const Guide = () => {
 
   const packages = state.packages.filter((p) => data.items[p.id]);
   const update = (packages) => setState({ ...state, packages });
+  const freight = state.freight || {};
+  const inContainer = key === "afman" && Boolean(FREIGHT_CONTAINERS[freight.type]);
 
   return (
     <div className="declaration packaging">
@@ -951,6 +1115,34 @@ const Guide = () => {
             />
           )}
           {key === "afman" && <Chapter3Toggle />}
+          {key === "afman" && (
+            <Field
+              label="Freight container or pallet"
+              hint="An ISU, CONEX, MILVAN or 463L pallet isn't the outer packaging: each item is still packed, marked and labeled as shown (1.10.2, 1.10.7)."
+            >
+              <select
+                value={freight.type || ""}
+                onChange={(e) => setState({ ...state, freight: { ...freight, type: e.target.value } })}
+              >
+                <option value="">Not in a freight container or on a pallet</option>
+                {Object.entries(FREIGHT_CONTAINERS).map(([k, c]) => (
+                  <option key={k} value={k}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {inContainer && !FREIGHT_CONTAINERS[freight.type].pallet && (
+            <label className="decl-checkbox">
+              <input
+                type="checkbox"
+                checked={freight.accessible !== false}
+                onChange={(e) => setState({ ...state, freight: { ...freight, accessible: e.target.checked } })}
+              />{" "}
+              Hazmat stowed by the door, where the aircrew can reach it in flight (1.11)
+            </label>
+          )}
           <div className="decl-field wide">
             <span>Add a material</span>
             <ItemPicker
@@ -982,6 +1174,10 @@ const Guide = () => {
           onRemove={() => update(packages.filter((_, j) => j !== i))}
         />
       ))}
+
+      {inContainer && packages.length > 0 && (
+        <FreightContainerCard freight={freight} packages={packages} items={data.items} regKey={key} mode={mode} chapter3={chapter3} />
+      )}
 
       {packages.length > 0 && (
         <ToDeclaration

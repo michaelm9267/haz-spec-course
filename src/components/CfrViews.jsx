@@ -47,7 +47,6 @@ export const CfrText = ({ text }) => (
     )}
   </>
 );
-export const RegText = CfrText;
 
 /** The data's dates and validation status, shown wherever 49 CFR data is used. */
 export const CfrDataStatus = () => (

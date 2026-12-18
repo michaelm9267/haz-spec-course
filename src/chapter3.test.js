@@ -5,6 +5,9 @@ import { loadRegulation } from "./regulations/RegulationContext";
 import { blankDeclaration, checkDeclaration, newLine } from "./utils/declaration";
 import { loadChapter3, saveChapter3 } from "./utils/chapter3";
 import { newPackage, packagingPlan } from "./utils/packaging";
+import { freightContainerPlan } from "./utils/freightContainer";
+import { renderToStaticMarkup } from "react-dom/server";
+import PackageDrawing from "./components/PackageDrawing";
 
 let A;
 beforeAll(async () => {
@@ -59,6 +62,27 @@ describe("AFMAN Chapter 3 rules", () => {
     expect(warns(p(false))).toMatch(/can't go on a passenger aircraft/);
     expect(warns(p(true))).not.toMatch(/can't go on a passenger aircraft/);
     expect(p(true).notes.join(" ")).toMatch(/unit participants aren't passengers.*Key 7/);
+  });
+
+  test("Chapter 3 takes the Cargo Aircraft Only label off the package and the container (A15.3.2)", () => {
+    const cao = A.items.find((i) => i.cargoOnly && !/^1/.test(i.hazardClass) && i.hazardClass && !i.forbidden);
+    const p = (ch3) => packagingPlan(cao, { ...newPackage(cao), innerQty: "1", inners: "1" }, { regKey: "afman", mode: "airCao", chapter3: ch3 });
+    expect(p(false).labels.map((l) => l.code)).toContain("CAO");
+    const on = p(true);
+    expect(on.labels.map((l) => l.code)).not.toContain("CAO");
+    expect(on.labels.length).toBeGreaterThan(0); // the hazard labels stay
+    expect(on.cao).toBe(true); // still Cargo Aircraft Only for Key 7 (A17.3.4.3)
+    expect(on.labelsRemoved[0].rule.cite).toBe("AFMAN 24-604, A15.3.2");
+    expect(on.notes[0]).toMatch(/diverted to nontactical airlift \(A17\.3\.5\)/);
+    // the drawing has no CAO label
+    expect(renderToStaticMarkup(<PackageDrawing plan={on} item={cao} air />)).not.toMatch(/Cargo Aircraft Only label/);
+    expect(renderToStaticMarkup(<PackageDrawing plan={p(false)} item={cao} air />)).toMatch(/Cargo Aircraft Only label/);
+    // nor does a freight container it's packed in
+    const fc = (ch3) => freightContainerPlan({ type: "isu90", entries: [{ item: cao, pkg: newPackage(cao), plan: p(ch3) }], chapter3: ch3 });
+    expect(fc(false).labels.map((l) => l.code)).toContain("CAO");
+    expect(fc(true).labels.map((l) => l.code)).not.toContain("CAO");
+    // other regulations ignore the setting
+    expect(packagingPlan(cao, { ...newPackage(cao), innerQty: "1" }, { regKey: "cfr", mode: "airCao", chapter3: true }).labelsRemoved).toBeUndefined();
   });
 
   test("explosives (A5.2) and lithium batteries (3.5.1.6, A13.8.3) get the Chapter 3 notes", () => {
