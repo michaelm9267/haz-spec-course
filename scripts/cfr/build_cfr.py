@@ -72,7 +72,7 @@ def fetch(url, tries=4):
         except Exception:
             if n == tries - 1:
                 raise
-            time.sleep(3 * (n + 1))
+            time.sleep(15 * (n + 1))  # eCFR sometimes answers 503 for a minute or so
 
 
 def cached(cache, name, url):

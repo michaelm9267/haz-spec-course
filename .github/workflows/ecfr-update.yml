@@ -6,7 +6,9 @@
 # Nothing is deployed: the data reaches the site only when someone reviews and merges the pull
 # request and runs `npm run deploy`.
 #
-# Needs: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+# Needs: Settings → Actions → General → Workflow permissions → tick "Allow GitHub Actions to create
+# and approve pull requests" and Save. Without it, the last step fails with "GitHub Actions is not
+# permitted to create or approve pull requests" even though the data branch was pushed.
 name: eCFR update check
 
 on:
@@ -54,9 +56,15 @@ jobs:
 
       - name: Tests and production build
         if: steps.check.outputs.newer == 'true'
+        # A test worker has run out of memory on some days and the job then hung until the
+        # 45 minute limit. Give each worker more memory, run fewer at once, and stop after
+        # 20 minutes so a hang shows up as a failure instead of a long cancelled run.
+        timeout-minutes: 20
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: |
           npm ci
-          CI=true npm test -- --watchAll=false
+          CI=true npm test -- --watchAll=false --maxWorkers=2
           npm run build
 
       - name: Read the new date
