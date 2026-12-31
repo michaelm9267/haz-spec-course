@@ -1,6 +1,6 @@
 {
-  "date": "2026-12-23",
-  "retrieved": "2026-12-29T18:55:43+00:00",
+  "date": "2026-12-28",
+  "retrieved": "2026-12-31T18:52:43+00:00",
   "validation": "passed with warnings",
   "checks": [
     {
@@ -80,7 +80,7 @@
     }
   ],
   "counts": {
-    "sections": 1248,
+    "sections": 1249,
     "paragraphs": 14121,
     "section_tables": 222,
     "footnotes": 3,
@@ -93,14 +93,14 @@
     "marine_pollutants": 554,
     "label_substitution": 22,
     "cross_refs": 5217,
-    "section_versions": 2982,
+    "section_versions": 3025,
     "fr_rules": 188,
     "validation": 15
   },
-  "database_bytes": 24764416,
+  "database_bytes": 24780800,
   "changes": {
-    "from": "2026-11-30",
-    "to": "2026-12-23",
+    "from": "2026-12-23",
+    "to": "2026-12-28",
     "hmt": {
       "added": 0,
       "removed": 0,
@@ -112,14 +112,14 @@
       "changed": 0
     },
     "hazardous_substances": {
-      "added": 113,
-      "removed": 125,
-      "changed": 27
-    },
-    "sections": {
       "added": 0,
       "removed": 0,
-      "changed": 3
+      "changed": 0
+    },
+    "sections": {
+      "added": 1,
+      "removed": 0,
+      "changed": 42
     }
   },
   "dropped_rows": [
