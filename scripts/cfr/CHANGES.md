@@ -1,4 +1,4 @@
-# 49 CFR data update: 2026-12-23 → 2026-12-28
+# 49 CFR data update: 2026-12-28 → 2026-12-30
 
 Validation: **passed with warnings**
 
@@ -34,8 +34,8 @@ Validation: **passed with warnings**
 - Changed: none
 
 ## Regulatory text (sections)
-- Added: 173.169
+- Added: none
 - Removed: none
-- Changed: 107.801, 107.805, 171.23, 171.6, 171.7, 171.8, 172.101, 172.102, 172.203, 172.315, 172.322, 172.447, 173.124, 173.125, 173.14, 173.151, 173.162, 173.185, 173.219, 173.220, 173.224, 173.225, 173.232, 173.301b, 173.304b, 173.420, 173.56, 173.57, 173.58, 173.59, 173.60, 173.62, 175.1, 176.83, 176.84, 176.905, 178.504, 178.505, 178.506, 178.71, 178.75, 180.207
+- Changed: none
 
 Review the changes against the eCFR before merging. Nothing is published until this pull request is merged and the site is deployed.
