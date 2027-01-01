@@ -1,23 +1,23 @@
 {
   "files": {
     "main.css": "/haz-spec-course/static/css/main.e3e39585.css",
-    "main.js": "/haz-spec-course/static/js/main.7b01c2a5.js",
+    "main.js": "/haz-spec-course/static/js/main.c8b4069a.js",
     "static/js/653.7d84e986.chunk.js": "/haz-spec-course/static/js/653.7d84e986.chunk.js",
     "static/js/633.73a0074a.chunk.js": "/haz-spec-course/static/js/633.73a0074a.chunk.js",
     "static/js/882.dbc344cf.chunk.js": "/haz-spec-course/static/js/882.dbc344cf.chunk.js",
-    "static/js/32.7497a940.chunk.js": "/haz-spec-course/static/js/32.7497a940.chunk.js",
+    "static/js/32.a9d3b48c.chunk.js": "/haz-spec-course/static/js/32.a9d3b48c.chunk.js",
     "static/js/342.2bebec18.chunk.js": "/haz-spec-course/static/js/342.2bebec18.chunk.js",
     "static/js/67.56e890eb.chunk.js": "/haz-spec-course/static/js/67.56e890eb.chunk.js",
-    "static/js/734.a527f039.chunk.js": "/haz-spec-course/static/js/734.a527f039.chunk.js",
+    "static/js/734.55b2b7f5.chunk.js": "/haz-spec-course/static/js/734.55b2b7f5.chunk.js",
     "static/js/411.dde90994.chunk.js": "/haz-spec-course/static/js/411.dde90994.chunk.js",
     "static/js/901.baa4bfb5.chunk.js": "/haz-spec-course/static/js/901.baa4bfb5.chunk.js",
     "static/js/681.9995ef17.chunk.js": "/haz-spec-course/static/js/681.9995ef17.chunk.js",
     "index.html": "/haz-spec-course/index.html",
     "main.e3e39585.css.map": "/haz-spec-course/static/css/main.e3e39585.css.map",
-    "main.7b01c2a5.js.map": "/haz-spec-course/static/js/main.7b01c2a5.js.map"
+    "main.c8b4069a.js.map": "/haz-spec-course/static/js/main.c8b4069a.js.map"
   },
   "entrypoints": [
     "static/css/main.e3e39585.css",
-    "static/js/main.7b01c2a5.js"
+    "static/js/main.c8b4069a.js"
   ]
 }
