@@ -16,6 +16,9 @@ import { CfrLibrary, CfrSection } from "./components/CfrViews";
 import { AfmanDoc, AfmanLibrary } from "./components/AfmanViews";
 import NotFound from "./components/NotFound.jsx";
 import Settings from "./components/Settings.jsx";
+import SharedLibrary from "./components/SharedLibrary.jsx";
+import Admin from "./components/Admin.jsx";
+import { Forum, ForumPost } from "./components/Forum.jsx";
 import { courseAvailable } from "./utils/courseAvailability";
 
 /** "/" goes to the tables for the last-used regulation. */
@@ -56,6 +59,10 @@ function App() {
               <Route path="/sds" element={<SdsReader />} />
               <Route path="/permits" element={<SpecialPermits />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/shared" element={<SharedLibrary />} />
+              <Route path="/admin" element={<Admin />} />
+              <Route path="/forum" element={<Forum />} />
+              <Route path="/forum/:id" element={<ForumPost />} />
               <Route path="/49cfr" element={<CfrLibrary />} />
               <Route path="/49cfr/:number" element={<CfrSection />} />
               <Route path="/afman24604" element={<AfmanLibrary />} />

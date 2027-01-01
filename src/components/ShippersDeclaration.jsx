@@ -7,6 +7,7 @@ import DodaacPicker from "./DodaacPicker";
 import HomeStation from "./HomeStation";
 import SavedDeclarations, { useSavedDeclarations } from "./SavedDeclarations";
 import { SYNCED_EVENT } from "../utils/account";
+import { listSaved } from "../utils/savedDeclarations";
 import { formatAddress } from "../utils/dodaac";
 import DafForm7507 from "./DafForm7507";
 import { EMERGENCY_NUMBERS, emergencyContacts, ergFor, ergText, intlEmergencyContact, loadErg } from "../utils/erg";
@@ -509,6 +510,16 @@ const ShippersDeclaration = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromPackaging, data, ergDone, draft.reg, key]);
 
+  // Arriving from Shared declarations (?open=<saved id>): open the copy that was just saved
+  const openId = params.get("open");
+  const openSavedRef = useRef(null);
+  useEffect(() => {
+    if (!openId || !data || !openSavedRef.current) return;
+    setParams({}, { replace: true });
+    const entry = listSaved().find((d) => d.id === openId);
+    if (entry) openSavedRef.current(entry);
+  }, [openId, data, setParams]);
+
   if (!data) return <p className="status">Loading {config.name}…</p>;
 
   const set = (k) => (e) => setDecl({ ...decl, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
@@ -603,6 +614,7 @@ const ShippersDeclaration = () => {
     setLibrary(false);
     setFileResult({ name: entry.name, regKey: entry.reg, switched: entry.reg !== key, notes: [], saved: true });
   };
+  openSavedRef.current = openSaved;
   const reset = () => {
     if (window.confirm("Clear the whole form?")) {
       setDecl(blankDeclaration(key));

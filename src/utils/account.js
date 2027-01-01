@@ -196,6 +196,8 @@ export function AccountProvider({ children, base = ACCOUNT_API }) {
   const enabled = Boolean(base);
   const [session, setSession] = useState(() => (enabled ? loadSession() : null));
   const [status, setStatus] = useState(() => ({ state: session ? "idle" : "signedOut", lastSync: session?.lastSync || null, message: "", kept: 0 }));
+  // from /me: { public, admin, shared }
+  const [profile, setProfile] = useState(null);
   const busy = useRef(false);
   const again = useRef(false);
   const lastPull = useRef(0);
@@ -204,6 +206,7 @@ export function AccountProvider({ children, base = ACCOUNT_API }) {
   const endSession = useCallback((message = "") => {
     saveSession(null);
     setSession(null);
+    setProfile(null);
     setStatus({ state: "signedOut", lastSync: null, message, kept: 0 });
   }, []);
 
@@ -262,6 +265,34 @@ export function AccountProvider({ children, base = ACCOUNT_API }) {
     };
   }, [session, syncNow]);
 
+  /** A signed-in request to the account service; a 401 ends the session. */
+  const request = useCallback(
+    async (path, { method = "GET", body } = {}) => {
+      const s = loadSession();
+      if (!enabled || !s) throw new AccountError("Sign in first.", 401);
+      try {
+        return await call(path, { ...opts, method, body, token: s.token });
+      } catch (e) {
+        if (e.status === 401 && loadSession()?.token === s.token) endSession("Your session ended. Sign in again.");
+        throw e;
+      }
+    },
+    [enabled, opts, endSession]
+  );
+
+  const refreshProfile = useCallback(async () => {
+    try {
+      const me = await request("/me");
+      setProfile({ public: Boolean(me.public), admin: Boolean(me.admin), shared: me.shared || 0 });
+    } catch {
+      // offline: try again on the next sign-in or page load
+    }
+  }, [request]);
+
+  useEffect(() => {
+    if (session?.token) refreshProfile();
+  }, [session?.token, refreshProfile]);
+
   // signing in or out in another tab
   useEffect(() => {
     if (!enabled) return undefined;
@@ -287,6 +318,22 @@ export function AccountProvider({ children, base = ACCOUNT_API }) {
       username: session?.username || null,
       status,
       syncNow,
+      profile,
+      admin: Boolean(profile?.admin),
+      request,
+      refreshProfile,
+      /** Public: declarations this account shares are listed for other signed-in users. */
+      setPublic: async (value) => {
+        await request("/profile", { method: "POST", body: { public: value } });
+        setProfile((p) => ({ ...(p || { admin: false, shared: 0 }), public: value }));
+      },
+      /** A request that works signed in or out (e.g. reading the forum). */
+      read: (path) => call(path, { ...opts, token: loadSession()?.token }),
+      /** Sends a Help question (signed in or not). */
+      ask: async (message, contact = "", page = "") => {
+        const s = loadSession();
+        return call("/help", { ...opts, method: "POST", token: s?.token, body: { message, contact, page } });
+      },
       signUp: async (username, password) => {
         const { session: s, recoveryCode } = await createAccount(username, password, opts);
         start(s);
@@ -311,7 +358,7 @@ export function AccountProvider({ children, base = ACCOUNT_API }) {
         endSession("Your account and everything synced to it were deleted. This device's copy is still here.");
       },
     }),
-    [enabled, session, status, syncNow, opts, start, endSession]
+    [enabled, session, status, syncNow, profile, request, refreshProfile, opts, start, endSession]
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;

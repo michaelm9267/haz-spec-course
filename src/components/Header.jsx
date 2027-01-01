@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SearchResults from "./SearchResults";
 import ShareDialog from "./ShareDialog";
+import { AccountMenu } from "./AccountPanel";
+import HelpDialog from "./HelpDialog";
+import { useAccount } from "../utils/account";
 import { REGULATIONS, useRegulation } from "../regulations/RegulationContext";
 import { courseAvailable } from "../utils/courseAvailability";
 import { searchList, searchTitle } from "../utils/wildcard";
@@ -20,6 +23,14 @@ const GearIcon = () => (
       strokeWidth="1.6"
       strokeLinejoin="round"
     />
+  </svg>
+);
+
+const HelpIcon = () => (
+  <svg className="inline-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="2" />
+    <path d="M9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.9v.4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <circle cx="12" cy="17.2" r="1.2" fill="currentColor" />
   </svg>
 );
 
@@ -66,6 +77,8 @@ const Header = () => {
   // phone-width menu (the nav links collapse behind a button)
   const [menuOpen, setMenuOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [helping, setHelping] = useState(false);
+  const accounts = useAccount().enabled; // Help sends questions through the account service
   useEffect(() => {
     setMenuOpen(false);
     setSharing(false);
@@ -156,11 +169,13 @@ const Header = () => {
           />
         )}
       </div>
+      <AccountMenu />
       <button type="button" className="header-share" onClick={() => setSharing(true)} title="Share HazRef: QR code and link" aria-label="Share HazRef">
         <QrIcon />
         <span className="header-share-label">Share</span>
       </button>
       {sharing && <ShareDialog onClose={() => setSharing(false)} />}
+      {helping && <HelpDialog onClose={() => setHelping(false)} />}
       <button
         type="button"
         className="menu-toggle"
@@ -208,6 +223,14 @@ const Header = () => {
               </span>
             )}
           </li>
+          {accounts && (
+            <li>
+              <button type="button" className="nav-help" title="Help: ask a question" aria-label="Help" onClick={() => setHelping(true)}>
+                <HelpIcon />
+                <span className="nav-settings-label">Help</span>
+              </button>
+            </li>
+          )}
           <li>
             <NavLink to="/settings" className="nav-settings" title="Settings" aria-label="Settings">
               <GearIcon />

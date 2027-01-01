@@ -122,6 +122,7 @@
 }
 
 .header nav a,
+.header nav .nav-help,
 .header nav .nav-disabled {
   display: block;
   padding: 8px 12px;
@@ -136,7 +137,15 @@
   cursor: not-allowed;
 }
 
-.header nav a:hover {
+.header nav .nav-help {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.header nav a:hover,
+.header nav .nav-help:hover {
   color: var(--text);
   background: var(--surface-alt);
 }
@@ -150,8 +159,14 @@
   display: none;
 }
 
-.header-share {
+.header-share,
+.account-menu {
   order: 1; /* after the nav on wide screens */
+}
+
+/* signed in: the account indicator sits just before Share */
+.account-menu + .header-share {
+  margin-left: 0;
 }
 
 /* Laptops: the full nav doesn't fit beside a usable search box (it needs ~1900px), so it gets
@@ -167,7 +182,8 @@
     order: 1;
   }
 
-  .header-share {
+  .header-share,
+  .account-menu {
     order: 2;
     margin-left: auto;
   }
@@ -189,7 +205,8 @@
 
 /* One-row header: Settings and Share are icons, to leave the search box room. */
 @media (min-width: 1900px) {
-  .header nav a.nav-settings {
+  .header nav a.nav-settings,
+  .header nav .nav-help {
     display: flex;
     align-items: center;
     padding: 8px 10px;
@@ -212,14 +229,16 @@
 }
 
 @media (min-width: 1180px) and (max-width: 1899px) {
-  .header nav a.nav-settings {
+  .header nav a.nav-settings,
+  .header nav .nav-help {
     display: flex;
     align-items: center;
     gap: 6px;
   }
 }
 
-.nav-settings {
+.header nav a.nav-settings,
+.header nav .nav-help {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -245,6 +264,11 @@
   .header-share {
     order: 0;
     height: 44px;
+    margin-left: auto;
+  }
+
+  .account-menu {
+    order: 0;
     margin-left: auto;
   }
 
@@ -287,8 +311,14 @@
   }
 
   .header nav a,
+  .header nav .nav-help,
   .header nav .nav-disabled {
     padding: 12px;
+  }
+
+  .header nav .nav-help {
+    width: 100%;
+    box-sizing: border-box;
   }
 }
 

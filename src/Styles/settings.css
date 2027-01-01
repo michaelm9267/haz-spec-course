@@ -428,7 +428,9 @@
   font-weight: 600;
 }
 
-.account-field input {
+.account-field input,
+.account-field select,
+.account-field textarea {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--border);
@@ -438,7 +440,9 @@
   font-weight: 400;
 }
 
-.account-field input:focus {
+.account-field input:focus,
+.account-field select:focus,
+.account-field textarea:focus {
   outline: none;
   border-color: var(--link);
   box-shadow: 0 0 0 3px rgba(11, 99, 197, 0.2);
@@ -484,6 +488,172 @@
   text-align: center;
   word-spacing: 0.3em;
   user-select: all;
+}
+
+/* ---------- show / hide password ---------- */
+.password-wrap {
+  position: relative;
+  display: flex;
+}
+
+.password-wrap input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 84px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.password-toggle:hover,
+.password-toggle[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--border);
+}
+
+/* ---------- signed-in indicator (header) ---------- */
+.account-menu {
+  position: relative;
+}
+
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  max-width: 200px;
+  padding: 0 12px 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.account-chip:hover,
+.account-chip[aria-expanded="true"] {
+  background: var(--surface-alt);
+}
+
+.account-avatar {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.account-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+
+.account-dot-ok {
+  background: #1e9e57;
+}
+
+.account-dot-syncing {
+  background: #e0a100;
+}
+
+.account-dot-error {
+  background: var(--danger-text);
+}
+
+.account-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+}
+
+.account-popover p {
+  margin: 0;
+  padding: 6px 10px 0;
+  overflow-wrap: anywhere;
+}
+
+.account-popover-status {
+  padding-bottom: 8px !important;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px !important;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.account-popover-error {
+  color: var(--danger-text);
+}
+
+.account-popover button,
+.account-popover a {
+  display: block;
+  min-height: 40px;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+.account-popover button:hover,
+.account-popover a:hover {
+  background: var(--surface-alt);
+}
+
+@media (max-width: 560px) {
+  .account-chip {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .account-chip-name {
+    display: none;
+  }
 }
 
 /* ---------- account invitation ---------- */
@@ -624,6 +794,371 @@
   text-align: center;
 }
 
+/* ---------- sharing, help, admin ---------- */
+
+.shared-badge {
+  color: var(--link);
+  font-weight: 600;
+}
+
+.shared-page .shared-list {
+  max-height: none;
+  overflow: visible;
+}
+
+.shared-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  margin-bottom: 8px;
+}
+
+.shared-filters .shared-q {
+  flex: 1 1 260px;
+}
+
+.shared-materials {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.shared-list .saved-info {
+  flex: 1 1 320px;
+}
+
+.shared-detail {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.shared-detail dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0 0 6px;
+}
+
+.shared-detail dt {
+  color: var(--text-muted);
+}
+
+.shared-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.shared-detail ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.shared-list .shared-detail li {
+  display: list-item;
+  padding: 1px 0;
+  border: 0;
+}
+
+.profile-choice {
+  margin: 12px 0;
+}
+
+.profile-choice .reg-switch {
+  margin: 4px 0 6px;
+}
+
+.account-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.help-history {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.help-history h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.help-history ul,
+.admin-questions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-history li,
+.admin-questions li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.help-q {
+  margin: 0 0 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.help-history small,
+.admin-questions small {
+  color: var(--text-muted);
+}
+
+.help-reply {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--surface-alt);
+}
+
+.help-reply p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+
+.admin-questions .account-field {
+  margin: 8px 0;
+}
+
+.admin-questions .settings-buttons {
+  margin-top: 8px;
+}
+
+.admin-question-closed .help-q {
+  color: var(--text-muted);
+}
+
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.admin-stats div {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.admin-stats dt {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.admin-stats dd {
+  margin: 2px 0 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.admin-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.admin-tabs button.active {
+  border-color: var(--accent);
+  background: var(--danger-bg);
+  color: var(--accent);
+}
+
+.admin-filter {
+  margin-bottom: 8px;
+}
+
+.admin-table-wrap {
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.admin-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* ---------- forum ---------- */
+
+.forum-badge {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.6;
+  vertical-align: 1px;
+}
+
+.forum-badge-admin {
+  background: var(--accent);
+  color: #fff;
+}
+
+.forum-filter {
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+
+.forum-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.forum-list li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.forum-title {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.forum-title:hover {
+  color: var(--link);
+  text-decoration: underline;
+}
+
+.forum-snippet {
+  margin: 4px 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.forum-meta,
+.forum-byline {
+  display: block;
+  color: var(--text-muted);
+}
+
+.forum-more {
+  margin: 8px 0 0;
+}
+
+.forum-ask-button {
+  margin-bottom: 12px;
+}
+
+.forum-ask {
+  margin-bottom: 16px;
+}
+
+.forum-ask h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.forum-anon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.forum-back {
+  margin: 0 0 8px;
+}
+
+.forum-question h1 {
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.forum-body {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.forum-answers-head {
+  margin: 20px 0 8px;
+  font-size: 1.1rem;
+}
+
+.forum-answers {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.forum-answer {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.forum-answer + .forum-answer {
+  margin-top: 8px;
+}
+
+.forum-answer-admin {
+  border-color: var(--accent);
+  border-left-width: 4px;
+}
+
+.forum-delete {
+  margin-top: 4px;
+  font-size: 0.85rem;
+}
+
+.forum-signin {
+  margin-bottom: 12px;
+}
+
+.help-private-head {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 1rem;
+}
+
+.admin-publish {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+}
+
 @media (max-width: 560px) {
   .settings-row {
     align-items: stretch;
@@ -644,6 +1179,7 @@
 }
 
 @media print {
+  .account-menu,
   .install-banner,
   .install-banner-space,
   .modal-backdrop,

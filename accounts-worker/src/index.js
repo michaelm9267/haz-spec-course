@@ -1,12 +1,15 @@
 // HazRef accounts: a Cloudflare Worker in front of a Turso database. Optional sign-in, so people can
 // sync their drafts, saved declarations and home station between devices. Everything synced is
 // encrypted in the browser first (src/utils/accountCrypto.js); this service stores ciphertext.
+// Declarations a user chooses to share, and Help questions, are the readable exceptions.
 //
 // Settings (accounts-worker/wrangler.toml and secrets):
 //   TURSO_DATABASE_URL  secret  libsql://<db>-<org>.turso.io   (its own database, not the DoDAAC one)
 //   TURSO_AUTH_TOKEN    secret  a read-write token for that database
 //   PEPPER              secret  a long random string (openssl rand -base64 32); never change it
 //   ALLOWED_ORIGINS     var     the site's origins, comma-separated
+//   ADMIN_USERNAMES     secret  who can open the Admin page (scripts/accounts/admin-setup.sh)
+//   RESEND_API_KEY, HELP_EMAIL_TO  secrets  email Help questions to the admin (optional)
 
 import { createClient } from "@libsql/client/web";
 import { SCHEMA, corsHeaders, handle } from "./handler.js";

@@ -4,6 +4,55 @@ import Modal from "./Modal";
 import { REGULATION_NAMES, tcnOf } from "../utils/declarationXml";
 import { SAVED_EVENT, deleteSaved, listSaved, saveDeclaration, savedSummary } from "../utils/savedDeclarations";
 import { SYNCED_EVENT, useAccount } from "../utils/account";
+import { shareSaved, unshareSaved } from "../utils/sharedDeclarations";
+
+/** Which saved declarations this account shares (by saved id), and share/unshare. */
+function useSharing() {
+  const account = useAccount();
+  const { username, request, setPublic, refreshProfile } = account;
+  const [shared, setShared] = useState(() => new Set());
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!username) return undefined;
+    let live = true;
+    request("/shared/mine")
+      .then((r) => live && setShared(new Set(r.shared.map((x) => x.sourceId))))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [username, request]);
+
+  const toggle = async (entry) => {
+    setError("");
+    setBusy(entry.id);
+    try {
+      if (shared.has(entry.id)) {
+        await unshareSaved(request, entry);
+        setShared((s) => new Set([...s].filter((id) => id !== entry.id)));
+      } else {
+        if (!account.profile?.public) {
+          const ok = window.confirm(
+            "Your account is private. Make it public so other signed-in HazRef users can find and copy the declarations you share? (Only the ones you share; everything else stays private.)"
+          );
+          if (!ok) return;
+          await setPublic(true);
+        }
+        await shareSaved(request, entry);
+        setShared((s) => new Set([...s, entry.id]));
+      }
+      refreshProfile();
+    } catch (e) {
+      setError(e.message || "Couldn't change sharing.");
+    } finally {
+      setBusy("");
+    }
+  };
+  /** Keeps a shared copy current after the saved one changes. */
+  const update = (entry) => shared.has(entry.id) && shareSaved(request, entry).catch((e) => setError(`Saved, but the shared copy wasn't updated: ${e.message}`));
+  return { on: Boolean(username), shared, busy, error, toggle, update };
+}
 
 /** The saved list, kept current when it changes here, in another tab or by a sync. */
 export function useSavedDeclarations() {
@@ -32,6 +81,7 @@ const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: "medium",
 const SavedDeclarations = ({ regKey, decl, onOpen, onClose }) => {
   const list = useSavedDeclarations();
   const account = useAccount();
+  const sharing = useSharing();
   // a name to start from: the TCN, else the consignee's first line
   const suggested = tcnOf(decl, regKey) || String(decl.consignee || "").split("\n")[0].trim();
   const [name, setName] = useState(suggested.slice(0, 120));
@@ -43,11 +93,14 @@ const SavedDeclarations = ({ regKey, decl, onOpen, onClose }) => {
     const n = name.trim() || "Untitled declaration";
     const same = list.find((d) => d.reg === regKey && d.name.toLowerCase() === n.toLowerCase());
     if (same && !window.confirm(`Replace the saved “${same.name}”?`)) return;
-    saveDeclaration({ id: same?.id, name: n, reg: regKey, decl: JSON.parse(JSON.stringify(decl)) });
-    setMessage(`Saved “${n}”.`);
+    const entry = saveDeclaration({ id: same?.id, name: n, reg: regKey, decl: JSON.parse(JSON.stringify(decl)) });
+    sharing.update(entry);
+    setMessage(`Saved “${n}”.${sharing.shared.has(entry.id) ? " The shared copy was updated too." : ""}`);
   };
-  const remove = (d) => {
-    if (window.confirm(`Delete “${d.name}”?${account.username ? " It's deleted from your account and other devices too." : ""}`)) deleteSaved(d.id);
+  const remove = async (d) => {
+    if (!window.confirm(`Delete “${d.name}”?${account.username ? " It's deleted from your account and other devices too." : ""}`)) return;
+    if (sharing.shared.has(d.id)) await sharing.toggle(d);
+    deleteSaved(d.id);
   };
 
   return (
@@ -74,9 +127,23 @@ const SavedDeclarations = ({ regKey, decl, onOpen, onClose }) => {
                 <strong>{d.name}</strong>
                 <small>
                   {REGULATION_NAMES[d.reg] || d.reg} · {savedSummary(d)} · {when(d.savedAt)}
+                  {sharing.shared.has(d.id) && <span className="shared-badge"> · Shared</span>}
                 </small>
               </div>
               <div className="settings-buttons">
+                {sharing.on && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-small"
+                    onClick={() => sharing.toggle(d)}
+                    disabled={sharing.busy === d.id}
+                    aria-pressed={sharing.shared.has(d.id)}
+                    aria-label={`${sharing.shared.has(d.id) ? "Stop sharing" : "Share"} ${d.name}`}
+                    title={sharing.shared.has(d.id) ? "Shared with other HazRef users. Select to stop sharing." : "Let other signed-in HazRef users find and copy it"}
+                  >
+                    {sharing.busy === d.id ? "…" : sharing.shared.has(d.id) ? "Unshare" : "Share"}
+                  </button>
+                )}
                 <button type="button" className="btn-secondary btn-small" onClick={() => onOpen(d)} aria-label={`Open ${d.name}`}>
                   Open
                 </button>
@@ -88,13 +155,21 @@ const SavedDeclarations = ({ regKey, decl, onOpen, onClose }) => {
           ))}
         </ul>
       )}
+      {sharing.error && (
+        <p className="account-error" role="alert">
+          {sharing.error}
+        </p>
+      )}
       <p className="saved-where">
         {account.enabled && !account.username ? (
           <>
             Saved in this browser. <Link to="/settings">Sign in</Link> to have them on all your devices.
           </>
         ) : account.username ? (
-          <>Synced to your account ({account.username}).</>
+          <>
+            Synced to your account ({account.username}). <strong>Share</strong> lets other signed-in users find and copy one (without the signer's name); everything else stays
+            private. <Link to="/shared">Browse shared declarations</Link>
+          </>
         ) : (
           <>Saved in this browser.</>
         )}

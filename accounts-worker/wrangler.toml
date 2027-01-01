@@ -11,3 +11,9 @@ ALLOWED_ORIGINS = "https://michaelm9267.github.io,http://localhost:3000"
 #   npx wrangler secret put TURSO_DATABASE_URL
 #   npx wrangler secret put TURSO_AUTH_TOKEN
 #   npx wrangler secret put PEPPER
+# and, for the Admin page and Help email (scripts/accounts/admin-setup.sh asks for them):
+#   ADMIN_USERNAMES   usernames that can open the Admin page, comma-separated
+#   RESEND_API_KEY    Resend API key; Help questions are emailed when this and HELP_EMAIL_TO are set
+#   HELP_EMAIL_TO     where Help questions go (kept secret: never sent to browsers)
+# Optional var: HELP_EMAIL_FROM (default "HazRef Help <onboarding@resend.dev>"; needs a verified
+# domain in Resend to change)
